@@ -119,7 +119,7 @@
 % Planungsnotizen: Sobald ein Abschnitt ausgeschrieben ist, die \plan{...}-Box
 % dort löschen. Alle auf einmal ausblenden: \plantrue durch \planfalse ersetzen.
 \newif\ifplan
-\plantrue
+\planfalse
 \newcommand{\plan}[1]{%
   \ifplan
     \par\noindent\colorbox{black!6}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
@@ -148,6 +148,16 @@
 % Syntax für JavaScript/TypeScript-Listings
 \lstdefinelanguage{JavaScript}{
   keywords={const,let,var,function,return,if,else,for,of,in,new,import,from,export,async,await,try,catch,throw,switch,case,break,default,typeof,null,true,false,continue},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]",
+  morestring=[b]',
+  morestring=[b]`
+}
+
+\lstdefinelanguage{TypeScript}{
+  keywords={const,let,var,function,return,if,else,for,of,in,new,import,from,export,async,await,try,catch,throw,switch,case,break,default,typeof,null,true,false,continue,interface,type,readonly,as,implements,class,private,public,protected,enum,unknown,void,never,string,number,boolean,Promise,extends},
   sensitive=true,
   morecomment=[l]{//},
   morecomment=[s]{/*}{*/},
