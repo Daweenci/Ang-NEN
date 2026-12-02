@@ -1,5 +1,3 @@
-% Literaturvorschläge – bitte vor der Abgabe jede Quelle selbst prüfen.
-
 @techreport{RFC6455,
 	Author = {Fette, Ian and Melnikov, Alexey},
 	Title = {The WebSocket Protocol},
@@ -55,6 +53,13 @@
 	Publisher = {O'Reilly Media},
 	Year = {2017}}
 
+@phdthesis{Fielding2000,
+	Author = {Fielding, Roy Thomas},
+	Title = {Architectural Styles and the Design of Network-based Software Architectures},
+	School = {University of California, Irvine},
+	Year = {2000},
+	Url = {https://ics.uci.edu/~fielding/pubs/dissertation/top.htm}}
+
 @inproceedings{Ellis1989,
 	Author = {Ellis, Clarence A. and Gibbs, Simon J.},
 	Title = {Concurrency Control in Groupware Systems},
@@ -62,6 +67,21 @@
 	Pages = {399--407},
 	Year = {1989},
 	Doi = {10.1145/67544.66963}}
+
+@inproceedings{Dourish1992,
+	Author = {Dourish, Paul and Bellotti, Victoria},
+	Title = {Awareness and Coordination in Shared Workspaces},
+	Booktitle = {Proceedings of the 1992 ACM Conference on Computer-Supported Cooperative Work (CSCW '92)},
+	Pages = {107--114},
+	Year = {1992},
+	Doi = {10.1145/143457.143468}}
+
+@inproceedings{Provos1999,
+	Author = {Provos, Niels and Mazi{\`e}res, David},
+	Title = {A Future-Adaptable Password Scheme},
+	Booktitle = {Proceedings of the 1999 USENIX Annual Technical Conference (FREENIX Track)},
+	Pages = {81--91},
+	Year = {1999}}
 
 @inproceedings{Shapiro2011,
 	Author = {Shapiro, Marc and Pregui{\c{c}}a, Nuno and Baquero, Carlos and Zawirski, Marek},
@@ -72,6 +92,37 @@
 	Pages = {386--400},
 	Publisher = {Springer},
 	Year = {2011}}
+
+@inproceedings{Bierman2014,
+	Author = {Bierman, Gavin M. and Abadi, Mart{\'\i}n and Torgersen, Mads},
+	Title = {Understanding TypeScript},
+	Booktitle = {ECOOP 2014: Object-Oriented Programming},
+	Series = {Lecture Notes in Computer Science},
+	Volume = {8586},
+	Pages = {257--281},
+	Publisher = {Springer},
+	Year = {2014},
+	Doi = {10.1007/978-3-662-44202-9_11}}
+
+@article{Gaffney2022,
+	Author = {Gaffney, Kevin P. and Prammer, Martin and Brasfield, Larry and Hipp, D. Richard and Kennedy, Dan and Patel, Jignesh M.},
+	Title = {SQLite: Past, Present, and Future},
+	Journal = {Proceedings of the VLDB Endowment},
+	Volume = {15},
+	Number = {12},
+	Pages = {3535--3547},
+	Year = {2022},
+	Doi = {10.14778/3554821.3554842}}
+
+@article{Eugster2003,
+	Author = {Eugster, Patrick Th. and Felber, Pascal A. and Guerraoui, Rachid and Kermarrec, Anne-Marie},
+	Title = {The Many Faces of Publish/Subscribe},
+	Journal = {ACM Computing Surveys},
+	Volume = {35},
+	Number = {2},
+	Pages = {114--131},
+	Year = {2003},
+	Doi = {10.1145/857076.857078}}
 
 @online{WHATWGWebSockets,
 	Author = {{WHATWG}},
@@ -91,6 +142,42 @@
 	Url = {https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API},
 	Urldate = {2026-11-06}}
 
+@online{NodeEventLoop,
+	Author = {{OpenJS Foundation}},
+	Title = {The Node.js Event Loop},
+	Url = {https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick},
+	Urldate = {2026-12-02}}
+
+@online{NodeDontBlock,
+	Author = {{OpenJS Foundation}},
+	Title = {Don't Block the Event Loop (or the Worker Pool)},
+	Url = {https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop},
+	Urldate = {2026-12-02}}
+
+@online{NodeWorkerThreads,
+	Author = {{OpenJS Foundation}},
+	Title = {Worker threads -- Node.js Documentation},
+	Url = {https://nodejs.org/api/worker_threads.html},
+	Urldate = {2026-12-02}}
+
+@online{LibuvDocs,
+	Author = {{libuv contributors}},
+	Title = {Design overview -- libuv documentation},
+	Url = {https://docs.libuv.org/en/v1.x/design.html},
+	Urldate = {2026-12-02}}
+
+@online{V8Sparkplug,
+	Author = {{V8 Team}},
+	Title = {Sparkplug -- a non-optimizing JavaScript compiler},
+	Url = {https://v8.dev/blog/sparkplug},
+	Urldate = {2026-12-02}}
+
+@online{TypeScriptHandbook,
+	Author = {{Microsoft}},
+	Title = {The TypeScript Handbook},
+	Url = {https://www.typescriptlang.org/docs/handbook/},
+	Urldate = {2026-12-02}}
+
 @online{ReactDocs,
 	Author = {{Meta Open Source}},
 	Title = {React Documentation},
@@ -102,6 +189,12 @@
 	Title = {Synchronizing with Effects},
 	Url = {https://react.dev/learn/synchronizing-with-effects},
 	Urldate = {2026-11-06}}
+
+@online{ReactStrictMode,
+	Author = {{Meta Open Source}},
+	Title = {StrictMode -- React Reference},
+	Url = {https://react.dev/reference/react/StrictMode},
+	Urldate = {2026-12-02}}
 
 @online{ZustandDocs,
 	Author = {{Poimandres}},
@@ -120,6 +213,36 @@
 	Title = {Express Documentation},
 	Url = {https://expressjs.com/},
 	Urldate = {2026-11-06}}
+
+@online{Express5Migration,
+	Author = {{OpenJS Foundation}},
+	Title = {Moving to Express 5},
+	Url = {https://expressjs.com/en/guide/migrating-5.html},
+	Urldate = {2026-12-02}}
+
+@online{BetterSqlite3,
+	Author = {{WiseLibs}},
+	Title = {better-sqlite3: The fastest and simplest library for SQLite3 in Node.js},
+	Url = {https://github.com/WiseLibs/better-sqlite3},
+	Urldate = {2026-12-02}}
+
+@online{SQLiteWAL,
+	Author = {{SQLite Consortium}},
+	Title = {Write-Ahead Logging},
+	Url = {https://sqlite.org/wal.html},
+	Urldate = {2026-12-02}}
+
+@online{CookiePkg,
+	Author = {{jshttp contributors}},
+	Title = {cookie: HTTP server cookie parsing and serialization},
+	Url = {https://github.com/jshttp/cookie},
+	Urldate = {2026-12-02}}
+
+@online{RedisPubSub,
+	Author = {{Redis Ltd.}},
+	Title = {Redis Pub/Sub},
+	Url = {https://redis.io/docs/latest/develop/interact/pubsub/},
+	Urldate = {2026-12-02}}
 
 @online{AngNEN,
 	Author = {Groys, David},
@@ -175,8 +298,38 @@
 	Url = {https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html},
 	Urldate = {2026-11-27}}
 
+@online{OWASPWebSocket,
+	Author = {{OWASP Foundation}},
+	Title = {WebSocket Security Cheat Sheet},
+	Url = {https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html},
+	Urldate = {2026-12-02}}
+
 @misc{SpechtNode,
 	Author = {Specht, Thomas},
 	Title = {Web-Architekturen und -Frameworks: Node},
+	Howpublished = {Vorlesungsfolien, Hochschule Mannheim},
+	Year = {2026}}
+
+@misc{SpechtExpress,
+	Author = {Specht, Thomas},
+	Title = {Web-Architekturen und -Frameworks: Express Framework},
+	Howpublished = {Vorlesungsfolien, Hochschule Mannheim},
+	Year = {2026}}
+
+@misc{SpechtTS,
+	Author = {Specht, Thomas},
+	Title = {Web-Architekturen und -Frameworks: Schnellkurs TypeScript},
+	Howpublished = {Vorlesungsfolien, Hochschule Mannheim},
+	Year = {2026}}
+
+@misc{SpechtREST,
+	Author = {Specht, Thomas},
+	Title = {Schnellkurs RESTful Web Services},
+	Howpublished = {Vorlesungsfolien, Hochschule Mannheim},
+	Year = {2026}}
+
+@misc{SpechtMongoDB,
+	Author = {Specht, Thomas},
+	Title = {Web-Architekturen und -Frameworks: Schnellkurs MongoDB},
 	Howpublished = {Vorlesungsfolien, Hochschule Mannheim},
 	Year = {2026}}

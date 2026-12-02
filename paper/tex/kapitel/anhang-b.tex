@@ -1,7 +1,7 @@
 \chapter{Installation und Start des Systems}
 \label{anh:setup}
 
-Voraussetzung ist Node.js in Version 22 oder neuer. Nach dem Klonen des Repositorys werden die Abhängigkeiten installiert und die Konfiguration des Servers angelegt. In der Datei \texttt{server/.env} muss \texttt{JWT\_SECRET} auf eine lange, zufällige Zeichenkette gesetzt werden. \texttt{ALLOWED\_ORIGINS} enthält die Ursprünge, von denen WebSocket-Verbindungen angenommen werden. \texttt{ACCESS\_TOKEN\_TTL\_SECONDS} legt die Gültigkeit des Access-Tokens fest (Standard 900 Sekunden). Im Produktionsbetrieb wird \texttt{NODE\_ENV=production} gesetzt, damit die Cookies das Attribut \texttt{Secure} erhalten. Der Server muss dann über \gls{tls} erreichbar sein.
+Voraussetzung ist Node.js in Version~22 oder neuer (getestet unter Node.js~24). Nach dem Klonen des Repositorys werden die Abhängigkeiten für Wurzelverzeichnis, Server und Client installiert sowie die Konfigurationsdatei des Servers angelegt. In \texttt{server/.env} muss \texttt{JWT\_SECRET} auf eine ausreichend lange, zufällige Zeichenkette gesetzt werden. \texttt{ALLOWED\_ORIGINS} legt fest, welche Ursprünge WebSocket-Verbindungen öffnen dürfen, und \texttt{ACCESS\_TOKEN\_TTL\_SECONDS} bestimmt die Gültigkeitsdauer des Access-Tokens (Standardwert 900 Sekunden). Im Produktionsbetrieb muss \texttt{NODE\_ENV=production} gesetzt und die Anwendung hinter \gls{tls} betrieben werden, damit die Session-Cookies das Attribut \texttt{Secure} erhalten.
 
 \begin{lstlisting}[numbers=none, caption={Installation}]
 git clone https://github.com/Daweenci/Ang-NEN
@@ -11,17 +11,17 @@ npm run install:all
 cp server/.env.example server/.env
 \end{lstlisting}
 
-Im Entwicklungsbetrieb starten Server (Port 4000, mit automatischem Neustart bei Änderungen) und Vite-Entwicklungsserver (Port 5173) gemeinsam. Die Anwendung wird dann über Port 5173 aufgerufen. Vite leitet \texttt{/login}, \texttt{/register}, \texttt{/auth} und \texttt{/ws} an den Server weiter:
+Im Entwicklungsbetrieb startet \texttt{npm run dev} den TypeScript-Server über \texttt{tsx watch} auf Port~4000 und den Vite-Entwicklungsserver für React auf Port~5173 gemeinsam. Die Anwendung wird über Port~5173 aufgerufen; Vite leitet \texttt{/login}, \texttt{/register}, \texttt{/auth} und \texttt{/ws} per Proxy an das Backend weiter:
 
 \begin{lstlisting}[numbers=none, caption={Start im Entwicklungsbetrieb}]
 npm run dev
 \end{lstlisting}
 
-Für den Produktionsbetrieb wird der Client gebaut. Anschließend liefert der Express-Server ihn selbst aus, und die gesamte Anwendung ist über Port 4000 erreichbar:
+Für den Produktionsbetrieb übersetzt \texttt{npm run build} zunächst den TypeScript-Quellcode des Backends mit \texttt{tsc} nach \texttt{server/dist/} und baut danach das React-Frontend mit Vite. Anschließend liefert der Express-5-Server die statischen Dateien selbst auf Port~4000 aus:
 
 \begin{lstlisting}[numbers=none, caption={Build und Start im Produktionsbetrieb}]
 npm run build
 npm start
 \end{lstlisting}
 
-Die SQLite-Datenbank wird beim ersten Start als \texttt{server/game.db} angelegt.
+Die automatisierte Testsuite für den Server (REST-Authentifizierung, Token-Rotation, WebSocket-Sicherheit, Lobby- und Chat-Protokoll sowie Worker Threads) wird über \texttt{npm test} ausgeführt. Die produktive SQLite-Datenbank wird beim ersten Start automatisch als \texttt{server/game.db} angelegt.

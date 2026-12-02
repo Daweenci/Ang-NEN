@@ -1,11 +1,11 @@
 // Owns the SQLite connection. better-sqlite3 only offers synchronous calls;
 // running them here keeps the main thread free. A single worker processes the
 // calls one after another, so transactions never overlap.
-import { initDB, closeDB } from '../db.js';
-import * as players from '../playerStore.js';
-import * as friends from '../friendsStore.js';
-import * as refreshTokens from '../refreshTokenStore.js';
-import { serveCalls } from './serveCalls.js';
+import { initDB, closeDB } from '../db.ts';
+import * as players from '../playerStore.ts';
+import * as friends from '../friendsStore.ts';
+import * as refreshTokens from '../refreshTokenStore.ts';
+import { serveCalls } from './serveCalls.ts';
 
 initDB();
 

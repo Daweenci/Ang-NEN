@@ -1,7 +1,7 @@
 \ProvidesClass{HMA}[2023/09/07 v 0.3 Thesis Template]
 
 \RequirePackage{etoolbox}
-\PassOptionsToPackage{internalonly}{scrbase}
+%\PassOptionsToPackage{internalonly}{scrbase}
 \def\@clearglobaloption#1{%
 	\def\@tempa{#1}%
 	\def\@tempb{\@gobble}%
