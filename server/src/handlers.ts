@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { lobbies, activePlayers, pendingInvites, removePendingInvite } from './state.ts';
+import { lobbies, activePlayers, pendingInvites, typingTimers, removePendingInvite } from './state.ts';
 import { MessageType } from './messageTypes.ts';
 import {
   sendResponse,
@@ -7,6 +7,8 @@ import {
   toLobbyDTO,
   isLobbyFull,
   deleteLobby,
+  clearLobbyTyping,
+  removePlayerFromLobbies,
 } from './util.ts';
 import {
   broadcastLobbyUpdate,
@@ -37,6 +39,9 @@ import type {
   Player,
 } from './types.ts';
 
+const MAX_LOBBY_NAME_LENGTH = 64;
+const MAX_LOBBY_MESSAGE_LENGTH = 2000;
+
 function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
@@ -47,7 +52,8 @@ export function joinLobbyHandler(player: Player, msg: IncomingMessagePayload): v
   const lobbyID = asString(msg.lobbyID);
   const lobby = lobbies.get(lobbyID);
   if (!lobby) {
-    console.log('joinLobbyHandler: Lobby not found');
+    removePendingInvite(player.id, lobbyID);
+    sendResponse(player, { type: MessageType.ResponseJoinLobbyFailed, message: 'Lobby not found' });
     return;
   }
 
@@ -55,24 +61,7 @@ export function joinLobbyHandler(player: Player, msg: IncomingMessagePayload): v
     return;
   }
 
-  // Leave current lobby if in one
-  for (const other of lobbies.values()) {
-    if (other.id === lobby.id) continue;
-    const index = other.players.findIndex((p) => p.id === player.id);
-    if (index === -1) continue;
-
-    other.players.splice(index, 1);
-    other.gameStart = other.gameStart.filter((s) => s.playerID !== player.id);
-    if (other.players.length === 0) {
-      deleteLobby(other);
-    } else {
-      broadcastLobbyUpdate(other);
-    }
-    broadcastLobbies();
-    break;
-  }
-
-  // Only check password if no valid invite
+  // Only check password if no valid invite (must run before leaving any previous lobby)
   const hasInvite = (pendingInvites.get(player.id) ?? []).includes(lobby.id);
   if (!hasInvite && lobby.password !== asString(msg.password)) {
     sendResponse(player, { type: MessageType.ResponseJoinLobbyFailed, message: 'Incorrect password' });
@@ -82,6 +71,23 @@ export function joinLobbyHandler(player: Player, msg: IncomingMessagePayload): v
   if (isLobbyFull(lobby)) {
     sendResponse(player, { type: MessageType.ResponseJoinLobbyFailed, message: 'Lobby is full' });
     return;
+  }
+
+  // Leave current lobby if in one (without broadcasting lobby_list twice)
+  for (const other of [...lobbies.values()]) {
+    if (other.id === lobby.id) continue;
+    const index = other.players.findIndex((p) => p.id === player.id);
+    if (index === -1) continue;
+
+    clearLobbyTyping(player.id, other);
+    other.players.splice(index, 1);
+    other.gameStart = other.gameStart.filter((s) => s.playerID !== player.id);
+    if (other.players.length === 0) {
+      deleteLobby(other);
+    } else {
+      broadcastLobbyUpdate(other);
+    }
+    break;
   }
 
   lobby.players.push(player);
@@ -105,6 +111,12 @@ export function leaveLobbyHandler(player: Player, msg: IncomingMessagePayload): 
     return;
   }
 
+  if (!lobby.players.some((p) => p.id === player.id)) {
+    sendErrorToPlayer(player, 'You are not in this lobby');
+    return;
+  }
+
+  clearLobbyTyping(player.id, lobby);
   lobby.gameStart = lobby.gameStart.filter((s) => s.playerID !== player.id);
   lobby.players = lobby.players.filter((p) => p.id !== player.id);
 
@@ -119,12 +131,34 @@ export function leaveLobbyHandler(player: Player, msg: IncomingMessagePayload): 
 }
 
 export function createLobbyHandler(player: Player, msg: IncomingMessagePayload): void {
+  const name = asString(msg.lobbyName).trim();
+  if (!name || name.length > MAX_LOBBY_NAME_LENGTH) {
+    sendErrorToPlayer(player, 'Invalid lobby name');
+    return;
+  }
+
+  const maxPlayers = Number(msg.maxPlayers);
+  if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 4) {
+    sendErrorToPlayer(player, 'Invalid max players');
+    return;
+  }
+
+  const isPrivate = Boolean(msg.isPrivate);
+  const password = isPrivate ? asString(msg.password).trim() : '';
+  if (isPrivate && !password) {
+    sendErrorToPlayer(player, 'Private lobby requires a password');
+    return;
+  }
+
+  // Ensure a player is never in two lobbies simultaneously
+  removePlayerFromLobbies(player.id);
+
   const lobby: Lobby = {
     id: crypto.randomUUID(),
-    name: asString(msg.lobbyName),
-    maxPlayers: Number(msg.maxPlayers) || 0,
-    isPrivate: Boolean(msg.isPrivate),
-    password: asString(msg.password),
+    name,
+    maxPlayers,
+    isPrivate,
+    password,
     players: [player],
     gameStart: [],
     chatHistory: [],
@@ -141,6 +175,10 @@ export function startGameHandler(player: Player, msg: IncomingMessagePayload): v
     console.log('startGameHandler: Lobby not found');
     return;
   }
+  if (!lobby.players.some((p) => p.id === player.id)) {
+    sendErrorToPlayer(player, 'You are not in this lobby');
+    return;
+  }
 
   if (!lobby.gameStart.some((s) => s.playerID === player.id)) {
     lobby.gameStart.push({ playerID: player.id });
@@ -152,6 +190,10 @@ export function cancelGameHandler(player: Player, msg: IncomingMessagePayload): 
   const lobby = lobbies.get(asString(msg.lobbyID));
   if (!lobby) {
     console.log('cancelGameHandler: Lobby not found');
+    return;
+  }
+  if (!lobby.players.some((p) => p.id === player.id)) {
+    sendErrorToPlayer(player, 'You are not in this lobby');
     return;
   }
 
@@ -405,51 +447,43 @@ export function sendLobbyChatMessageHandler(player: Player, msg: IncomingMessage
     return;
   }
 
+  const content = asString(msg.content).trim();
+  if (!content || content.length > MAX_LOBBY_MESSAGE_LENGTH) {
+    sendErrorToPlayer(player, 'Invalid message');
+    return;
+  }
+
   const chatMsg: LobbyChatMessage = {
     senderID: player.id,
     senderName: player.name,
-    content: asString(msg.content),
+    content,
   };
   lobby.chatHistory.push(chatMsg);
 
   // Broadcast to all players in lobby
   broadcastLobbyChatMessage(lobby, chatMsg);
 
-  stopTyping(player.id, lobby);
+  clearLobbyTyping(player.id, lobby);
 }
-
-const typingTimers = new Map<string, ReturnType<typeof setTimeout>>(); // playerID -> timeout
 
 export function typingHandler(player: Player, msg: IncomingMessagePayload): void {
   const lobby = lobbies.get(asString(msg.lobbyID));
-  if (!lobby) return;
+  if (!lobby || !lobby.players.some((p) => p.id === player.id)) return;
 
   if (!msg.isTyping) {
-    stopTyping(player.id, lobby);
+    clearLobbyTyping(player.id, lobby);
     return;
   }
 
   broadcastTyping(lobby, player.id, player.name, true);
 
-  clearTimeout(typingTimers.get(player.id));
+  clearTimeout(typingTimers.get(player.id)?.timer);
   // Fallback if the frontend does not send an explicit stop signal
-  typingTimers.set(
-    player.id,
-    setTimeout(() => stopTyping(player.id, lobby), 5000)
-  );
-}
-
-function stopTyping(playerID: string, lobby: Lobby): void {
-  // Only announce "stopped typing" once: the chat message and the client's
-  // own stop signal both end up here.
-  if (!typingTimers.has(playerID)) return;
-  clearTimeout(typingTimers.get(playerID));
-  typingTimers.delete(playerID);
-
-  const player = activePlayers.get(playerID);
-  if (!player) return;
-
-  broadcastTyping(lobby, playerID, player.name, false);
+  typingTimers.set(player.id, {
+    timer: setTimeout(() => clearLobbyTyping(player.id, lobby), 5000),
+    lobbyID: lobby.id,
+    playerName: player.name,
+  });
 }
 
 // ---------- Invites ----------
@@ -458,45 +492,70 @@ function sendInviteResult(player: Player, success: boolean, message: string): vo
   sendResponse(player, { type: MessageType.ResponseInviteSent, success, message });
 }
 
-export function inviteToLobbyHandler(player: Player, msg: IncomingMessagePayload): void {
+export async function inviteToLobbyHandler(
+  player: Player,
+  msg: IncomingMessagePayload
+): Promise<void> {
   const lobby = lobbies.get(asString(msg.lobbyID));
   if (!lobby) {
     console.log('inviteToLobbyHandler: Lobby not found');
     return;
   }
 
-  if (isLobbyFull(lobby)) {
-    sendInviteResult(player, false, 'Lobby is full');
+  if (!lobby.players.some((p) => p.id === player.id)) {
+    sendInviteResult(player, false, 'You are not in this lobby');
     return;
   }
 
   const friendID = asString(msg.friendID);
+  if (!friendID || friendID === player.id) {
+    sendInviteResult(player, false, 'You cannot invite yourself');
+    return;
+  }
+
+  if (!(await areFriends(player.id, friendID))) {
+    sendInviteResult(player, false, 'You can only invite friends');
+    return;
+  }
+
+  // Re-check mutable in-memory state after awaiting the database worker
+  const currentLobby = lobbies.get(lobby.id);
+  if (!currentLobby || !currentLobby.players.some((p) => p.id === player.id)) {
+    sendInviteResult(player, false, 'You are not in this lobby');
+    return;
+  }
+
+  if (isLobbyFull(currentLobby)) {
+    sendInviteResult(player, false, 'Lobby is full');
+    return;
+  }
+
   const friend = activePlayers.get(friendID);
   if (!friend) {
     sendInviteResult(player, false, 'Player is not online');
     return;
   }
 
-  if (lobby.players.some((p) => p.id === friendID)) {
+  if (currentLobby.players.some((p) => p.id === friendID)) {
     sendInviteResult(player, false, 'Player is already in this lobby');
     return;
   }
 
   const invites = pendingInvites.get(friendID) ?? [];
-  if (invites.includes(lobby.id)) {
+  if (invites.includes(currentLobby.id)) {
     sendInviteResult(player, false, 'Invite already sent');
     return;
   }
 
-  pendingInvites.set(friendID, [...invites, lobby.id]);
+  pendingInvites.set(friendID, [...invites, currentLobby.id]);
 
   sendInviteResult(player, true, 'Invite sent');
 
   // Live notification for the invitee
   sendResponse(friend, {
     type: MessageType.ResponseInviteReceived,
-    lobbyID: lobby.id,
-    lobbyName: lobby.name,
+    lobbyID: currentLobby.id,
+    lobbyName: currentLobby.name,
     inviterID: player.id,
     inviterName: player.name,
   });

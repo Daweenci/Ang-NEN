@@ -1,6 +1,6 @@
 import { WebSocket } from 'ws';
-import { lobbies, activePlayers, pendingInvites } from './state.ts';
-import { broadcastLobbyUpdate, broadcastLobbies } from './broadcasting.ts';
+import { lobbies, activePlayers, pendingInvites, typingTimers, removePendingInvite } from './state.ts';
+import { broadcastLobbyUpdate, broadcastLobbies, broadcastTyping } from './broadcasting.ts';
 import { MessageType } from './messageTypes.ts';
 import type { Lobby, LobbyDTO, Player, PlayerDTO } from './types.ts';
 
@@ -36,6 +36,20 @@ export function sendErrorToPlayer(player: Player | undefined, error: string): vo
   sendResponse(player, { type: MessageType.ResponseError, error });
 }
 
+// Clears an active lobby typing indicator timer and emits "stopped typing" at most once.
+export function clearLobbyTyping(playerID: string, targetLobby?: Lobby): void {
+  const entry = typingTimers.get(playerID);
+  if (!entry) return;
+  if (targetLobby && entry.lobbyID !== targetLobby.id) return;
+
+  clearTimeout(entry.timer);
+  typingTimers.delete(playerID);
+
+  const lobby = targetLobby ?? lobbies.get(entry.lobbyID);
+  if (!lobby) return;
+  broadcastTyping(lobby, playerID, entry.playerName, false);
+}
+
 // Logout: closes the connection opened with this session (refresh token family)
 export function closeSessionConnection(sessionID: string): void {
   for (const player of activePlayers.values()) {
@@ -46,6 +60,7 @@ export function closeSessionConnection(sessionID: string): void {
 }
 
 export function disconnectPlayer(playerID: string): void {
+  clearLobbyTyping(playerID);
   const player = activePlayers.get(playerID);
   if (player) {
     activePlayers.delete(playerID);
@@ -56,10 +71,13 @@ export function disconnectPlayer(playerID: string): void {
 }
 
 export function removePlayerFromLobbies(playerID: string): void {
-  for (const lobby of lobbies.values()) {
+  let changed = false;
+  for (const lobby of [...lobbies.values()]) {
     const index = lobby.players.findIndex((p) => p.id === playerID);
     if (index === -1) continue;
 
+    changed = true;
+    clearLobbyTyping(playerID, lobby);
     lobby.players.splice(index, 1);
     lobby.gameStart = lobby.gameStart.filter((s) => s.playerID !== playerID);
 
@@ -68,11 +86,15 @@ export function removePlayerFromLobbies(playerID: string): void {
     } else {
       broadcastLobbyUpdate(lobby);
     }
+  }
+  if (changed) {
     broadcastLobbies();
-    return;
   }
 }
 
 export function deleteLobby(lobby: Lobby): void {
   lobbies.delete(lobby.id);
+  for (const playerID of [...pendingInvites.keys()]) {
+    removePendingInvite(playerID, lobby.id);
+  }
 }
