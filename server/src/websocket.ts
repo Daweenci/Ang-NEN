@@ -60,9 +60,15 @@ export function attachWebSocketServer(httpServer: Server): WebSocketServer {
     // this connection is chained onto one queue. Other connections are not
     // affected and keep being served meanwhile.
     let player: Player | null = null;
-    let queue: Promise<void> = registerConnection(ws, session).then((registered) => {
-      player = registered;
-    });
+    let queue: Promise<void> = registerConnection(ws, session)
+      .then((registered) => {
+        player = registered;
+      })
+      .catch((err: unknown) => {
+        const stack = err instanceof Error ? err.stack : String(err);
+        console.log(`Connection registration failed: ${stack}`);
+        ws.close(1011, 'Internal server error');
+      });
     const enqueue = (step: () => Promise<void>): void => {
       queue = queue.then(step).catch((err: unknown) => {
         const stack = err instanceof Error ? err.stack : String(err);
@@ -124,7 +130,7 @@ async function handleMessage(player: Player | null, data: RawData): Promise<void
     sendErrorToPlayer(player, 'Invalid message format');
     return;
   }
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     sendErrorToPlayer(player, 'Invalid message format');
     return;
   }

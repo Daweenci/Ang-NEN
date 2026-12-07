@@ -24,10 +24,14 @@ interface Credentials {
 function readCredentials(req: Request): Credentials | null {
   const body = req.body as { name?: unknown; password?: unknown } | undefined;
   const { name, password } = body ?? {};
-  if (typeof name !== 'string' || typeof password !== 'string' || !name || !password) {
+  if (typeof name !== 'string' || typeof password !== 'string') {
     return null;
   }
-  return { name, password };
+  const trimmedName = name.trim();
+  if (!trimmedName || !password.trim()) {
+    return null;
+  }
+  return { name: trimmedName, password };
 }
 
 // Starts a new session: refresh token family + access token, both as cookies.
@@ -78,8 +82,13 @@ authRouter.post('/register', async (req: Request, res: Response): Promise<void> 
   try {
     playerID = await createPlayer(creds.name, passwordHash);
   } catch (err) {
+    if (err instanceof Error && err.name === 'UsernameTakenError') {
+      res.status(400).json({ type: MessageType.ResponseRegisterFailed, message: 'Username already taken' });
+      return;
+    }
     const message = err instanceof Error ? err.message : String(err);
-    res.status(400).json({ type: MessageType.ResponseRegisterFailed, message });
+    console.log(`Registration error: ${message}`);
+    res.status(500).json({ type: MessageType.ResponseRegisterFailed, message: 'Registration failed' });
     return;
   }
 

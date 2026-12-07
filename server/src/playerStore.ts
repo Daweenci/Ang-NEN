@@ -4,6 +4,13 @@ import type { DbPlayer, LoginData } from './types.ts';
 // Runs inside the database worker. Passwords are hashed in the password worker
 // (passwords.ts); this module only stores and returns the hash.
 
+export class UsernameTakenError extends Error {
+  constructor() {
+    super('username already taken');
+    this.name = 'UsernameTakenError';
+  }
+}
+
 export function createPlayer(username: string, passwordHash: string): string {
   try {
     const row = getDB()
@@ -12,6 +19,9 @@ export function createPlayer(username: string, passwordHash: string): string {
     return row.id;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (message.includes('UNIQUE constraint failed')) {
+      throw new UsernameTakenError();
+    }
     throw new Error(`failed to create player: ${message}`);
   }
 }
