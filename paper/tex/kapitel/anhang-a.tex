@@ -9,8 +9,8 @@ Tabelle~\ref{tab:protokoll-req} listet die Nachrichten vom Client an den Server,
   \toprule
   \textbf{Endpunkt} & \textbf{Bedeutung} \\
   \midrule
-  \texttt{POST /register} & Konto anlegen, Sitzung starten; setzt \texttt{session} und \texttt{refresh} (201) \\
-  \texttt{POST /login} & Anmelden, Sitzung starten; setzt \texttt{session} und \texttt{refresh} (200, bei falschen Daten 401) \\
+  \texttt{POST /register} & Konto anlegen, Sitzung starten; setzt \texttt{session} und \texttt{refresh} (201, bei fehlenden Angaben oder vergebenem Namen 400) \\
+  \texttt{POST /login} & Anmelden, Sitzung starten; setzt \texttt{session} und \texttt{refresh} (200, bei fehlenden Angaben 400, bei falschen Daten 401) \\
   \texttt{POST /auth/refresh} & Refresh-Token rotieren, neues Access-Token; 200 oder 401 \\
   \texttt{POST /auth/logout} & Sitzung sperren, ihre Verbindung schließen (Code 4000), Cookies löschen (204) \\
   \bottomrule
