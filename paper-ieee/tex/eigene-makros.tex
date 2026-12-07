@@ -1,0 +1,41 @@
+% Ergänzungen für diese Arbeit (die preambel.tex der Vorlage bleibt unverändert)
+
+% TikZ wird bereits über todonotes geladen
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric,backgrounds,decorations.pathreplacing,shapes.multipart}
+
+% Autoren und Kennzeichnung, wer einen Abschnitt verfasst hat
+\newcommand{\autorDG}{David Groys}
+\newcommand{\autorSE}{Selim Eser}
+\newcommand{\verfasser}[1]{%
+  \par\noindent{\footnotesize\sffamily\color{black!55}Verfasst von: #1}\par\smallskip}
+
+% Platzhalter für noch fehlende Quellen (\X ist hier schon belegt). Ausgabe: [X]. Das optionale Argument
+% beschreibt, welche Quelle gemeint ist, und erscheint nicht im PDF.
+\newcommand{\quelle}[1][]{\mbox{[X]}}
+
+% Screenshot mit dünnem Rahmen (die App hat einen weißen Hintergrund)
+\newcommand{\screenshot}[2][\linewidth]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fbox{\includegraphics[width=\dimexpr#1-0.8pt\relax]{#2}}}}
+
+% Syntax für JavaScript/TypeScript-Listings
+\lstdefinelanguage{JavaScript}{
+  keywords={const,let,var,function,return,if,else,for,of,in,new,import,from,export,async,await,try,catch,throw,switch,case,break,default,typeof,null,true,false,continue},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]",
+  morestring=[b]',
+  morestring=[b]`
+}
+
+\lstdefinelanguage{TypeScript}{
+  keywords={const,let,var,function,return,if,else,for,of,in,new,import,from,export,async,await,try,catch,throw,switch,case,break,default,typeof,null,true,false,continue,interface,type,readonly,as,implements,class,private,public,protected,enum,unknown,void,never,string,number,boolean,Promise,extends},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]",
+  morestring=[b]',
+  morestring=[b]`
+}
+
+% Mehr Spielraum beim Umbruch langer Code-Bezeichner
+\setlength{\emergencystretch}{3em}

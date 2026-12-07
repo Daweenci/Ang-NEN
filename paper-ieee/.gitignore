@@ -1,0 +1,3 @@
+# LaTeX build output (the final PDF is copied to seminararbeit.pdf)
+temp/
+result/
