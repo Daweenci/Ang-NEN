@@ -1226,12 +1226,12 @@ Tabelle~\ref{tab:protokoll-req} listet die Nachrichten vom Client an den Server,
 \toprule
   \textbf{Typ und Felder} & \textbf{Bedeutung} \\
   \midrule
-  \texttt{create\_\allowbreak{}lobby} \newline \texttt{lobby\allowbreak{}Name, max\allowbreak{}Players, is\allowbreak{}Private, password} & Neue Lobby erstellen; der Ersteller wird erstes Mitglied \\
+  \texttt{create\_\allowbreak{}lobby} \newline \texttt{lobby\allowbreak{}Name, max\allowbreak{}Players, is\allowbreak{}Private, password} & Neue Lobby erstellen (Name bis 64 Zeichen, 2 bis 4 Spieler, private Lobby nur mit Passwort); der Ersteller wird erstes Mitglied \\
   \texttt{join\_\allowbreak{}lobby} \newline \texttt{lobbyID, password} & Lobby betreten; Passwort entfällt bei vorliegender Einladung \\
   \texttt{leave\_\allowbreak{}lobby} \newline \texttt{lobbyID} & Lobby verlassen \\
   \texttt{start\_\allowbreak{}game} \newline \texttt{lobbyID} & Eigenen Bereit-Status setzen \\
   \texttt{cancel\_\allowbreak{}game} \newline \texttt{lobbyID} & Eigenen Bereit-Status entfernen \\
-  \texttt{send\_\allowbreak{}lobby\_\allowbreak{}chat\_\allowbreak{}message} \newline \texttt{lobbyID, content} & Nachricht in den Lobby-Chat schreiben \\
+  \texttt{send\_\allowbreak{}lobby\_\allowbreak{}chat\_\allowbreak{}message} \newline \texttt{lobbyID, content} & Nachricht in den Lobby-Chat schreiben (max.\ 2000 Zeichen) \\
   \texttt{started\_\allowbreak{}typing} \newline \texttt{lobbyID, is\allowbreak{}Typing} & Beginn bzw.\ Ende des Tippens im Lobby-Chat \\
   \texttt{add\_\allowbreak{}friend} \newline \texttt{friend\allowbreak{}Name} & Freundschaftsanfrage an einen Spieler senden \\
   \texttt{accept\_\allowbreak{}friend\_\allowbreak{}request} \newline \texttt{friendID, accept\allowbreak{}Request} & Freundschaftsanfrage annehmen oder ablehnen \\
@@ -1258,13 +1258,13 @@ Tabelle~\ref{tab:protokoll-req} listet die Nachrichten vom Client an den Server,
   \texttt{lobby\_\allowbreak{}created} \newline \texttt{lobby} & Bestätigung an den Ersteller \\
   \texttt{lobby\_\allowbreak{}updated} \newline \texttt{lobby} & Geänderter Lobby-Zustand; an alle Mitglieder \\
   \texttt{join\_\allowbreak{}lobby\_\allowbreak{}successful} \newline \texttt{lobby, chat\allowbreak{}History} & Bestätigung an den Beitretenden mit Chatverlauf \\
-  \texttt{join\_\allowbreak{}lobby\_\allowbreak{}failed} \newline \texttt{message} & Beitritt abgelehnt (Passwort falsch, Lobby voll) \\
+  \texttt{join\_\allowbreak{}lobby\_\allowbreak{}failed} \newline \texttt{message} & Beitritt abgelehnt (Lobby nicht gefunden, Passwort falsch, Lobby voll) \\
   \texttt{lobby\_\allowbreak{}left} & Bestätigung des Verlassens \\
   \texttt{lobby\_\allowbreak{}chat\_\allowbreak{}message} \newline \texttt{lobbyID, senderID, sender\allowbreak{}Name, content} & Neue Chatnachricht; an alle Mitglieder \\
   \texttt{player\_\allowbreak{}typing} \newline \texttt{playerID, player\allowbreak{}Name, is\allowbreak{}Typing} & Tipp-Status; an alle Mitglieder außer dem Tippenden \\
   \texttt{friend\_\allowbreak{}request\_\allowbreak{}sent} \newline \texttt{success, message} & Ergebnis einer Freundschaftsanfrage an den Absender \\
   \texttt{friend\_\allowbreak{}request\_\allowbreak{}received} \newline \texttt{player} & Neue Freundschaftsanfrage an den Empfänger \\
-  \texttt{pending\_\allowbreak{}friend\_\allowbreak{}requests} \newline \texttt{pending\allowbreak{}Friend\allowbreak{}Requests} & Aktuelle Liste offener Anfragen \\
+  \texttt{pending\_\allowbreak{}friend\_\allowbreak{}requests} \newline \texttt{pending\allowbreak{}Friend\allowbreak{}Requests} & Aktuelle Liste offener Anfragen; nach Annahme oder Ablehnung an beide Beteiligten \\
   \texttt{friend\_\allowbreak{}request\_\allowbreak{}accepted} \newline \texttt{friend} & Anfrage wurde angenommen; an den ursprünglichen Absender \\
   \texttt{friends\_\allowbreak{}list} \newline \texttt{friends\allowbreak{}List} & Aktuelle Freundesliste mit Online-Status \\
   \texttt{friend\_\allowbreak{}removed} \newline \texttt{friendID} & Bestätigung an den Spieler, der die Freundschaft beendet hat \\
