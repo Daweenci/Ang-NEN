@@ -95,7 +95,24 @@ export const useStore = create<Store>((set) => ({
     setBroadcastedLobbies: (lobbies) => set({ broadcastedLobbies: lobbies }),
     setLobby: (lobby) => set({ lobby }),
     setPendingFriendRequests: (requests) => set({ pendingFriendRequests: requests }),
-    setFriendsList: (friends) => set({ friendsList: friends }),
+    setFriendsList: (friends) =>
+        set((state) => {
+            const validIDs = new Set(friends.map((f) => f.id));
+            const privateChats: Record<string, PrivateChatState> = {};
+            for (const [id, chat] of Object.entries(state.privateChats)) {
+                if (validIDs.has(id)) {
+                    privateChats[id] = chat;
+                }
+            }
+            return {
+                friendsList: friends,
+                privateChats,
+                activePrivateChatID:
+                    state.activePrivateChatID && validIDs.has(state.activePrivateChatID)
+                        ? state.activePrivateChatID
+                        : null,
+            };
+        }),
     setPage: (page) => set({ currentPage: page }),
     setPendingInvites: (invites) => set({ pendingInvites: invites }),
     setChatMessages: (messages) => set({ chatMessages: messages }),
@@ -134,9 +151,10 @@ export const useStore = create<Store>((set) => ({
         })),
 
     addFriend: (friend) =>
-        set((state) => ({
-        friendsList: [...state.friendsList, friend],
-        })),
+        set((state) => {
+            if (state.friendsList.some((f) => f.id === friend.id)) return state;
+            return { friendsList: [...state.friendsList, friend] };
+        }),
 
     updateFriendStatus: (friend) =>
         set((state) => ({

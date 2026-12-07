@@ -39,12 +39,17 @@ export function LobbyScreen({
   );
   // Players we sent a friend request to from this lobby (hides the Add button)
   const [requestedIDs, setRequestedIDs] = useState<Set<string>>(new Set());
-  const [gameStarting, setGameStarting] = useState(false);
   const [showFriends, setShowFriends] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const chatBottomRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTypingRef = useRef(false);
+
+  const gameStarting = lobby.gameStart?.some((s) => s.playerID === currentPlayer.id) ?? false;
+
+  useEffect(() => {
+    setRequestedIDs(new Set());
+  }, [lobby.id]);
 
   // Scroll to bottom when new messages arrive, not sure wether to keep
   useEffect(() => {
@@ -54,10 +59,8 @@ export function LobbyScreen({
   const handleToggleGameStart = () => {
     if (gameStarting) {
       cancelGame();
-      setGameStarting(false);
     } else {
       startGame();
-      setGameStarting(true);
     }
   };
 
@@ -187,12 +190,6 @@ export function LobbyScreen({
                 );
               })}
             </ul>
-
-            {lobby.password && (
-              <p className="text-xs text-gray-400">
-                Password: <span className="font-mono">{lobby.password}</span>
-              </p>
-            )}
           </div>
 
           {/* Actions */}
