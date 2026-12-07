@@ -142,20 +142,20 @@ Anwendungscode läuft in Node in einem einzelnen Haupt-Thread mit einer Event Lo
   box/.style={draw, rounded corners=2pt, fill=white, minimum width=3.3cm, minimum height=0.85cm, align=center},
   q/.style={draw, rounded corners=2pt, fill=black!5, minimum width=3.4cm, minimum height=0.85cm, align=center},
   grp/.style={draw, rounded corners=4pt, fill=black!3, inner sep=9pt}]
-  \node[box] (stack) at (0,0.2) {\textbf{Haupt-Thread}\\(Call Stack)};
-  \node[box] (workers) at (5.6,0.2) {\textbf{Worker Threads}\\(\texttt{worker\_threads})};
-  \node[q] (loop) at (2.8,-1.6) {\textbf{Event Loop}\\(Callback-Queue)};
-  \node[box] (io) at (9.8,-1.6) {\textbf{Asynchrone \gls{io}}\\(Netzwerk, Dateisystem)};
+  \node[box] (stack) at (0,0.3) {\textbf{Haupt-Thread}\\(Call Stack)};
+  \node[box] (workers) at (6.2,0.3) {\textbf{Worker Threads}\\(\texttt{worker\_threads})};
+  \node[q] (loop) at (3.1,-1.8) {\textbf{Event Loop}\\(Callback-Queue)};
+  \node[box] (io) at (11.6,-1.8) {\textbf{Asynchrone \gls{io}}\\(Netzwerk, Dateisystem)};
 
   \begin{scope}[on background layer]
     \node[grp, fit=(stack)(workers)(loop), label={[font=\sffamily\small\bfseries]above:Node-Prozess}] {};
   \end{scope}
 
-  \draw[->] (loop.north west) -- node[below, sloped, fill=white, inner sep=1.5pt] {nächster Callback} (stack.south);
-  \draw[->] (stack.east) -- node[above, fill=white, inner sep=1.5pt] {\texttt{postMessage()}} (workers.west);
-  \draw[->] (workers.south) -- node[below, sloped, fill=white, inner sep=1.5pt] {Ergebnis-Callback} (loop.north east);
-  \draw[->] (loop.east) -- node[above, fill=white, inner sep=1.5pt] {Async \gls{io}} (io.west);
-  \draw[->, dashed] (io.south) -- ++(0,-0.45) -| node[below, pos=0.25, fill=white, inner sep=1.5pt] {Callback nach Abschluss} (loop.south);
+  \draw[->] (loop.west) -| node[left=3pt, pos=0.75, align=right] {nächster\\Callback} (stack.south);
+  \draw[->] (stack.east) -- node[above=2pt] {\texttt{postMessage()}} (workers.west);
+  \draw[->] (workers.south) |- node[right=3pt, pos=0.25, align=left] {Ergebnis-\\Callback} ([yshift=0.22cm]loop.east);
+  \draw[->] ([yshift=-0.15cm]loop.east) -- node[above=2pt, pos=0.82] {Async \gls{io}} ([yshift=-0.15cm]io.west);
+  \draw[->, dashed] (io.south) -- ++(0,-0.45) -| node[below=2pt, pos=0.25] {Callback nach Abschluss} (loop.south);
 \end{tikzpicture}}
 \caption{Zusammenspiel von Haupt-Thread, Event Loop, asynchroner \gls{io} und Worker Threads in Node}
 \label{fig:eventloop}
