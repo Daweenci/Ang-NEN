@@ -39,3 +39,38 @@
 
 % Mehr Spielraum beim Umbruch langer Code-Bezeichner
 \setlength{\emergencystretch}{3em}
+
+% Feinsatz für die schmalen Spalten: Randausgleich und minimale Laufweitenanpassung
+\usepackage{microtype}
+
+% Überschriften linksbündig statt im Blocksatz (sonst entstehen große Wortlücken),
+% Absatztitel fett wie in der einspaltigen Fassung
+\makeatletter
+\let\ieee@startsection\@startsection
+\renewcommand{\@startsection}[6]{%
+  \ifnum#2<4 \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  {\ieee@startsection{#1}{#2}{#3}{#4}{#5}{#6\raggedright}}%
+  {\ieee@startsection{#1}{#2}{\parindent}{#4}{#5}{#6\bfseries}}}% Absatztitel: fett, normaler Einzug
+
+% Breite Abbildungen dürfen höchstens 80 % einer Seite füllen, damit darunter Text bleibt
+% (sonst ragt eine Seite, die nur aus Abbildungen besteht, unten über den Satzspiegel)
+\AtBeginDocument{\renewcommand{\dbltopfraction}{0.8}}
+\makeatother
+
+% Listings wie in der einspaltigen Fassung: heller Hintergrund, Zeilennummern und dieselben Farben
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+\definecolor{HMA-comment}{RGB}{63, 127, 95}
+\definecolor{HMA-darkgreen}{RGB}{14, 144, 102}
+\definecolor{HMA-darkblue}{RGB}{0,0,168}
+\definecolor{HMA-darkred}{RGB}{128,0,0}
+\lstset{
+  backgroundcolor=\color{backcolour},
+  xleftmargin=0.4cm,
+  keywordstyle=\color{HMA-darkgreen},
+  identifierstyle=\color{HMA-darkblue},
+  commentstyle=\color{HMA-comment},
+  stringstyle=\color{HMA-darkred},
+  numbers=left,
+  numberstyle=\tiny,
+  numbersep=5pt
+}

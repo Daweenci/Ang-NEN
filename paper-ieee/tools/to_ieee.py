@@ -10,6 +10,46 @@ chapters = ['01-einleitung', '02-grundlagen', '03-aufgabe', '04-architektur', '0
             '06-frontend', '07-umsetzung', '08-diskussion', '09-fazit']
 
 
+def break_tt(text: str) -> str:
+    """Narrow columns: lets long code words in \\texttt{...} break after _ . / - : and at camelCase humps.
+    Headings are left alone because their text also goes into the table of contents and the PDF bookmarks."""
+    def soften(body: str) -> str:
+        body = re.sub(r'(\\_)(?=[A-Za-z0-9])', r'\1\\allowbreak{}', body)
+        body = re.sub(r'(?<=[A-Za-z0-9\)\]])([./:\-])(?=[A-Za-z\\])', r'\1\\allowbreak{}', body)
+        body = re.sub(r'(?<=[a-z0-9])(?=[A-Z][a-z])', r'\\allowbreak{}', body)
+        return body
+
+    def line(l: str) -> str:
+        if re.match(r'\s*\\(section|subsection|subsubsection|label|ref|begin|end|node|draw)\b', l) or 'tikz' in l:
+            return l
+        out, i = [], 0
+        while True:
+            j = l.find('\\texttt{', i)
+            if j < 0:
+                out.append(l[i:])
+                break
+            k, depth = j + len('\\texttt{'), 1
+            while k < len(l) and depth:
+                depth += {'{': 1, '}': -1}.get(l[k], 0)
+                k += 1
+            out.append(l[i:j] + '\\texttt{' + soften(l[j + len('\\texttt{'):k - 1]) + '}')
+            i = k
+        return ''.join(out)
+
+    res, verbatim, tikz = [], False, False
+    for l in text.split('\n'):
+        if '\\begin{lstlisting}' in l:
+            verbatim = True
+        if '\\begin{tikzpicture}' in l:
+            tikz = True
+        res.append(l if verbatim or tikz else line(l))
+        if '\\end{lstlisting}' in l:
+            verbatim = False
+        if '\\end{tikzpicture}' in l:
+            tikz = False
+    return '\n'.join(res)
+
+
 def convert(text: str) -> str:
     # heading levels: chapter -> section -> subsection -> subsubsection
     text = text.replace(r'\subsection{', r'\subsubsection{')
@@ -41,7 +81,9 @@ def convert(text: str) -> str:
         body = m.group(1)
         wide = 'tikzpicture' in body or 'devtools' in body
         env = 'figure*' if wide else 'figure'
-        return f'\\begin{{{env}}}[!t]{body}\\end{{{env}}}'
+        # no '!': wide figures respect \dbltopfraction, so a page is never filled with floats alone
+        pos = 't' if wide else '!t'
+        return f'\\begin{{{env}}}[{pos}]{body}\\end{{{env}}}'
     text = re.sub(r'\\begin\{figure\}\[ht\](.*?)\\end\{figure\}', fig, text, flags=re.S)
 
     # tables with more than two columns or long cells span both columns
@@ -61,7 +103,13 @@ def convert(text: str) -> str:
         return f'\\begin{{lstlisting}}[{opts}]{body}\\end{{lstlisting}}'
     text = re.sub(r'\\begin\{lstlisting\}\[(.*?)\](.*?)\\end\{lstlisting\}', lst, text, flags=re.S)
     text = re.sub(r'  numbers=none\n\]\{listings/', '  numbers=none,\n  float=*tb\n]{listings/', text)
-    return text
+    # table cells are too narrow for justified text: set paragraph columns ragged right
+    def ragged(m):
+        return '\\begin{tabular}{' + re.sub(r'(?<!\\arraybackslash)p\{', r'>{\\raggedright\\arraybackslash}p{', m.group(1)) + '}'
+    text = re.sub(r'\\begin\{tabular\}\{((?:[^{}]|\{[^{}]*\})*)\}', ragged, text)
+    # the author table sits in one column
+    text = text.replace(r'>{\raggedright\arraybackslash}p{0.7\linewidth}l}', r'@{}>{\raggedright\arraybackslash}p{0.68\linewidth}l@{}}')
+    return break_tt(text)
 
 
 parts = []
@@ -80,7 +128,7 @@ for name in ['anhang-a', 'anhang-b', 'anhang-c']:
         if st.startswith('\\begin{longtable}'):
             spec = st[len('\\begin{longtable}'):]
             cap = lines[i + 1].strip().rstrip('\\')
-            res += ['\\begin{table*}[!t]', '\\centering', cap, '\\sffamily\\footnotesize', '\\begin{tabular}' + spec, '\\toprule']
+            res += ['\\begin{table*}[!t]', '\\centering', cap, '\\sffamily\\footnotesize', '\\begin{tabular}' + spec.replace('p{', '>{\\raggedright\\arraybackslash}p{'), '\\toprule']
             skip = 'header'
             continue
         if skip == 'header':
