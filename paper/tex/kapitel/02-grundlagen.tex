@@ -26,38 +26,37 @@ Um Änderungen vom Server zeitnah in den Browser zu bringen, gibt es mehrere Ver
 
 \begin{figure}[ht]
 \centering
-\begin{tikzpicture}[scale=0.95, font=\sffamily\scriptsize, >=Stealth,
+\begin{tikzpicture}[scale=0.88, font=\sffamily\scriptsize, >=Stealth,
   ll/.style={black!40}, m/.style={->}, r/.style={->, dashed},
   hd/.style={font=\sffamily\small\bfseries}]
   \foreach \x/\t in {0/Polling, 4/Long Polling, 8/Server-Sent Events, 12/WebSocket} {
-    \node[hd] at (\x+1.2,0.6) {\t};
+    \node[hd] at (\x+1.2,0.55) {\t};
     \node at (\x,0.15) {Client}; \node at (\x+2.4,0.15) {Server};
-    \draw[ll] (\x,0) -- (\x,-5); \draw[ll] (\x+2.4,0) -- (\x+2.4,-5);
+    \draw[ll] (\x,0) -- (\x,-4.1); \draw[ll] (\x+2.4,0) -- (\x+2.4,-4.1);
   }
   % Polling
-  \foreach \y in {-0.4,-1.6,-2.8,-4.0} {
-    \draw[m] (0,\y) -- (2.4,\y-0.25);
-    \draw[r] (2.4,\y-0.35) -- (0,\y-0.6);
+  \foreach \y in {-0.35,-1.45,-2.55,-3.4} {
+    \draw[m] (0,\y) -- (2.4,\y-0.2);
+    \draw[r] (2.4,\y-0.3) -- (0,\y-0.5);
   }
-  \node[fill=white, inner sep=1pt] at (1.2,-3.4) {neue Daten};
+  \node[fill=white, inner sep=1pt] at (1.2,-2.95) {neue Daten};
   % Long polling
-  \draw[m] (4,-0.4) -- (6.4,-0.65);
-  \draw[r] (6.4,-2.0) -- node[above, sloped] {Daten} (4,-2.25);
-  \draw[m] (4,-2.35) -- (6.4,-2.6);
-  \draw[r] (6.4,-4.0) -- node[above, sloped] {Daten} (4,-4.25);
-  \draw[m] (4,-4.35) -- (6.4,-4.6);
+  \draw[m] (4,-0.35) -- (6.4,-0.55);
+  \draw[r] (6.4,-1.7) -- node[above, sloped] {Daten} (4,-1.9);
+  \draw[m] (4,-2.05) -- (6.4,-2.25);
+  \draw[r] (6.4,-3.35) -- node[above, sloped] {Daten} (4,-3.55);
+  \draw[m] (4,-3.7) -- (6.4,-3.9);
   % SSE
-  \draw[m] (8,-0.4) -- node[above, sloped] {GET} (10.4,-0.65);
-  \foreach \y in {-1.5,-2.6,-3.4,-4.4} \draw[r] (10.4,\y) -- (8,\y-0.25);
+  \draw[m] (8,-0.35) -- node[above, sloped] {GET} (10.4,-0.55);
+  \foreach \y in {-1.25,-2.15,-3.05,-3.75} \draw[r] (10.4,\y) -- (8,\y-0.2);
   % WebSocket
-  \draw[m] (12,-0.4) -- node[above, sloped] {Upgrade} (14.4,-0.65);
-  \draw[r] (14.4,-0.9) -- node[above, sloped] {101} (12,-1.15);
-  \draw[<->, thick] (12,-1.8) -- (14.4,-1.8);
-  \draw[<-, thick] (12,-2.5) -- (14.4,-2.5);
-  \draw[->, thick] (12,-3.2) -- (14.4,-3.2);
-  \draw[<-, thick] (12,-3.9) -- (14.4,-3.9);
-  \draw[<-, thick] (12,-4.5) -- (14.4,-4.5);
-  \node[fill=white, inner sep=1pt, align=center] at (13.2,-2.85) {Nachrichten in\\beide Richtungen};
+  \draw[m] (12,-0.35) -- node[above, sloped] {Upgrade} (14.4,-0.55);
+  \draw[r] (14.4,-0.8) -- node[above, sloped] {101} (12,-1.0);
+  \draw[<->, thick] (12,-1.6) -- (14.4,-1.6);
+  \draw[<-, thick] (12,-2.2) -- (14.4,-2.2);
+  \draw[->, thick] (12,-2.8) -- (14.4,-2.8);
+  \draw[<-, thick] (12,-3.65) -- (14.4,-3.65);
+  \node[fill=white, inner sep=1pt, align=center] at (13.2,-2.5) {Nachrichten in\\beide Richtungen};
 \end{tikzpicture}
 \caption{Vergleich der Verfahren für Echtzeitkommunikation (durchgezogen: Anfrage bzw.\ Nachricht vom Client, gestrichelt: Antwort bzw.\ Nachricht vom Server)}
 \label{fig:verfahren}
@@ -85,7 +84,7 @@ Tabelle~\ref{tab:verfahren} fasst die Eigenschaften zusammen. In einer Spiellobb
 \section{Das WebSocket-Protokoll}
 \label{sec:websocket}
 
-Das WebSocket-Protokoll ist in \gls{rfc}~6455 festgelegt~\cite{RFC6455}. Jede Verbindung startet mit dem Opening Handshake, einer regulären \gls{http}-\texttt{GET}-Anfrage mit den Headern \texttt{Upgrade: websocket}, \texttt{Connection: Upgrade} und einem zufälligen, Base64-kodierten Wert in \texttt{Sec-WebSocket-Key} (Listing~\ref{lst:handshake}). Der Server hängt an diesen Schlüssel die Konstante \texttt{258EAFA5-E914-47DA-95CA-C5AB0DC85B11} an, bildet den SHA-1-Hash und gibt das Ergebnis Base64-kodiert im Header \texttt{Sec-WebSocket-Accept} mit dem Statuscode \texttt{101 Switching Protocols} zurück~\cite[Abschn.~4]{RFC6455}. So wird verhindert, dass ein gewöhnlicher \gls{http}-Server oder Proxy die Anfrage versehentlich als WebSocket behandelt.
+Das WebSocket-Protokoll ist in \gls{rfc}~6455 festgelegt~\cite{RFC6455}. Jede Verbindung startet mit dem Opening Handshake, einer regulären \gls{http}-\texttt{GET}-Anfrage mit den Headern \texttt{Upgrade: websocket}, \texttt{Connection: Upgrade} und einem zufälligen Wert in \texttt{Sec-WebSocket-Key} (Listing~\ref{lst:handshake}). Der Server bestätigt den Protokollwechsel mit einem abgeleiteten Bestätigungswert im Header \texttt{Sec-WebSocket-Accept} und dem Statuscode \texttt{101 Switching Protocols}~\cite[Abschn.~4]{RFC6455}. So wird verhindert, dass ein gewöhnlicher \gls{http}-Server die Anfrage versehentlich als WebSocket behandelt.
 
 \begin{lstlisting}[caption={Aufbau des Opening Handshakes (gekürzt)}, label=lst:handshake, numbers=none]
 GET /ws HTTP/1.1
@@ -93,7 +92,6 @@ Host: localhost:4000
 Upgrade: websocket
 Connection: Upgrade
 Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
-Sec-WebSocket-Version: 13
 
 HTTP/1.1 101 Switching Protocols
 Upgrade: websocket
@@ -101,95 +99,83 @@ Connection: Upgrade
 Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
 \end{lstlisting}
 
-Nach dem Handshake tauschen Client und Server über dieselbe \gls{tcp}-Verbindung Frames aus~\cite[Abschn.~5]{RFC6455}. Jeder Frame hat einen Kopf von 2 bis 14 Bytes Länge mit Nutzdatenlänge, \texttt{FIN}-Bit und 4-Bit-Opcode. Der Opcode trennt Anwendungsdaten (UTF-8-Text mit \texttt{0x1}, Binärdaten mit \texttt{0x2}) von Steuerframes für das Schließen (\texttt{0x8}), Ping (\texttt{0x9}) und Pong (\texttt{0xA}). Frames vom Client an den Server müssen mit einem zufälligen 32-Bit-Schlüssel maskiert sein, um Cache-Poisoning-Angriffe auf Proxys zu verhindern~\cite[Abschn.~5.3]{RFC6455}.
+Nach dem Handshake tauschen Client und Server über dieselbe \gls{tcp}-Verbindung kompakte Frames aus~\cite[Abschn.~5]{RFC6455}. Jeder Frame trägt neben den eigentlichen Nutzdaten nur 2 bis 14~Bytes Kopfdaten, etwa für die Länge der Nachricht sowie die Unterscheidung zwischen Nutzdaten (Text oder Binärdaten) und Steuerframes wie Schließen, Ping und Pong.
 
 Beim Closing Handshake kann der Close-Frame einen Statuscode mitgeben~\cite[Abschn.~7.4]{RFC6455}. Der Code \texttt{1000} steht für ein reguläres Ende, \texttt{1008} (\enquote{Policy Violation}) für einen Abbruch wegen eines Regelverstoßes. Der Bereich \texttt{4000} bis \texttt{4999} ist für eigene Codes der Anwendung reserviert. Abbildung~\ref{fig:ws-ablauf} zeigt die drei Phasen im Überblick.
 
 \begin{figure}[ht]
 \centering
 \begin{tikzpicture}[font=\sffamily\scriptsize, >=Stealth,
-  head/.style={draw, rounded corners=2pt, fill=black!4, minimum width=2.4cm, minimum height=0.7cm, font=\sffamily\small},
+  head/.style={draw, rounded corners=2pt, fill=black!4, minimum width=2.4cm, minimum height=0.65cm, font=\sffamily\small},
   every node/.append style={inner sep=1.5pt}]
   \node[head] at (0,0) {Browser};
   \node[head] at (8,0) {Server};
-  \draw[black!40] (0,-0.35) -- (0,-6.3);
-  \draw[black!40] (8,-0.35) -- (8,-6.3);
-  \draw[->] (0,-0.9) -- node[above, fill=white] {HTTP GET \texttt{/ws}, \texttt{Upgrade: websocket}, \texttt{Sec-WebSocket-Key}} (8,-0.9);
-  \draw[->, dashed] (8,-1.6) -- node[above, fill=white] {\texttt{101 Switching Protocols}, \texttt{Sec-WebSocket-Accept}} (0,-1.6);
-  \draw[decorate, decoration={brace, amplitude=4pt}] (-0.25,-1.75) -- (-0.25,-0.75) node[midway, left=5pt, align=right] {Opening\\Handshake};
-  \draw[->, thick] (0,-2.4) -- node[above, fill=white] {Text-Frame (maskiert)} (8,-2.4);
-  \draw[->, thick] (8,-3.1) -- node[above, fill=white] {Text-Frame} (0,-3.1);
-  \draw[->, thick] (8,-3.8) -- node[above, fill=white] {Text-Frame} (0,-3.8);
-  \draw[->, thick] (0,-4.5) -- node[above, fill=white] {Text-Frame (maskiert)} (8,-4.5);
-  \draw[decorate, decoration={brace, amplitude=4pt}] (-0.25,-4.65) -- (-0.25,-2.25) node[midway, left=5pt, align=right] {Datenaustausch\\in beide\\Richtungen};
-  \draw[->] (8,-5.3) -- node[above, fill=white] {Close-Frame mit Statuscode} (0,-5.3);
-  \draw[->] (0,-6.0) -- node[above, fill=white] {Close-Frame (Bestätigung)} (8,-6.0);
-  \draw[decorate, decoration={brace, amplitude=4pt}] (-0.25,-6.15) -- (-0.25,-5.15) node[midway, left=5pt, align=right] {Closing\\Handshake};
+  \draw[black!40] (0,-0.32) -- (0,-4.9);
+  \draw[black!40] (8,-0.32) -- (8,-4.9);
+  \draw[->] (0,-0.8) -- node[above, fill=white] {HTTP GET \texttt{/ws}, \texttt{Upgrade: websocket}, \texttt{Sec-WebSocket-Key}} (8,-0.8);
+  \draw[->, dashed] (8,-1.45) -- node[above, fill=white] {\texttt{101 Switching Protocols}, \texttt{Sec-WebSocket-Accept}} (0,-1.45);
+  \draw[decorate, decoration={brace, amplitude=4pt}] (-0.25,-1.6) -- (-0.25,-0.65) node[midway, left=5pt, align=right] {Opening\\Handshake};
+  \draw[->, thick] (0,-2.2) -- node[above, fill=white] {Text-Frame} (8,-2.2);
+  \draw[->, thick] (8,-2.85) -- node[above, fill=white] {Text-Frame} (0,-2.85);
+  \draw[decorate, decoration={brace, amplitude=4pt}] (-0.25,-3.0) -- (-0.25,-2.05) node[midway, left=5pt, align=right] {Datenaustausch\\(bidirektional)};
+  \draw[->] (8,-3.7) -- node[above, fill=white] {Close-Frame mit Statuscode} (0,-3.7);
+  \draw[->] (0,-4.35) -- node[above, fill=white] {Close-Frame (Bestätigung)} (8,-4.35);
+  \draw[decorate, decoration={brace, amplitude=4pt}] (-0.25,-4.5) -- (-0.25,-3.55) node[midway, left=5pt, align=right] {Closing\\Handshake};
 \end{tikzpicture}
 \caption{Lebenszyklus einer WebSocket-Verbindung}
 \label{fig:ws-ablauf}
 \end{figure}
 
-Im Browser steht für WebSockets die Klasse \texttt{WebSocket} bereit~\cite{WHATWGWebSockets,MDNWebSocket}. Der Konstruktor nimmt die Ziel-\gls{url} mit dem Schema \texttt{ws://} oder \texttt{wss://} bei aktiver \gls{tls}-Verschlüsselung entgegen. Über \texttt{onopen}, \texttt{onmessage}, \texttt{onerror} und \texttt{onclose} reagiert die Anwendung auf den Verbindungsaufbau, eingehende Nachrichten, Fehler und das Schließen; \texttt{send()} und \texttt{close()} steuern den Versand, und \texttt{readyState} zeigt den aktuellen Zustand (\texttt{CONNECTING}, \texttt{OPEN}, \texttt{CLOSING}, \texttt{CLOSED}). Eine Einschränkung der Browser-\gls{api} beeinflusst die Authentifizierung in Abschnitt~\ref{sec:wsauth}: JavaScript darf beim Opening Handshake keine eigenen \gls{http}-Header wie \texttt{Authorization} setzen~\cite{WHATWGWebSockets,OWASPWebSocket}.
+Im Browser steht für WebSockets die Klasse \texttt{WebSocket} bereit~\cite{WHATWGWebSockets,MDNWebSocket}. Der Konstruktor nimmt die Ziel-\gls{url} mit dem Schema \texttt{ws://} oder \texttt{wss://} bei aktiver \gls{tls}-Verschlüsselung entgegen. Über \texttt{onopen}, \texttt{onmessage}, \texttt{onerror} und \texttt{onclose} reagiert die Anwendung auf Verbindungsaufbau, eingehende Nachrichten, Fehler und das Schließen; \texttt{send()} und \texttt{close()} steuern den Versand, und \texttt{readyState} zeigt den Verbindungszustand. Eine Einschränkung der Browser-\gls{api} beeinflusst die Authentifizierung in Abschnitt~\ref{sec:wsauth}: JavaScript darf beim Opening Handshake keine eigenen \gls{http}-Header wie \texttt{Authorization} setzen~\cite{WHATWGWebSockets,OWASPWebSocket}.
 
 \section{Node, TypeScript und Express}
 \label{sec:express}
 
-Node ist eine serverseitige Laufzeitumgebung auf Basis der V8-Engine und eigener Kernmodule für Netzwerk und Dateisystem, mit der sich \gls{es}-Code außerhalb des Browsers ausführen lässt~\cite{SpechtNode}. Für größere Serverprojekte wird häufig TypeScript eingesetzt, im Vorlesungskontext auch als \textit{Node.ts} bezeichnet~\cite{SpechtNode}. TypeScript ergänzt \gls{es} um ein statisches Typsystem, das Schnittstellen und Typen vorab durch den Compiler \texttt{tsc} prüft und in JavaScript nach ES2022 übersetzt~\cite{Bierman2014,TypeScriptHandbook,SpechtTS}. Dadurch fallen Tippfehler in Feldnamen oder falsche Parameter schon beim Kompilieren auf. Mit dem Modulsystem \texttt{nodenext} und der Option \texttt{rewriteRelativeImportExtensions} lassen sich relative Importe im Quelltext mit der Endung \texttt{.ts} schreiben und beim Build automatisch auf \texttt{.js} umschreiben. Während der Entwicklung kann \texttt{tsx} die Dateien ohne expliziten Build-Schritt ausführen, indem es TypeScript direkt beim Laden mit \texttt{esbuild} transpiliert~\cite{SpechtNode}.
+Node ist eine serverseitige Laufzeitumgebung auf Basis der V8-Engine und eigener Kernmodule für Netzwerk und Dateisystem, mit der sich JavaScript außerhalb des Browsers ausführen lässt~\cite{SpechtNode}. Für größere Serverprojekte wird häufig TypeScript eingesetzt, im Vorlesungskontext auch als \textit{Node.ts} bezeichnet~\cite{SpechtNode}. TypeScript ergänzt JavaScript um ein statisches Typsystem, das Schnittstellen und Typen vorab durch den Compiler \texttt{tsc} prüft und in ausführbares JavaScript übersetzt~\cite{Bierman2014,TypeScriptHandbook,SpechtTS}. Dadurch fallen Tippfehler in Feldnamen oder falsche Parameter schon vor dem Start auf. Während der Entwicklung führt das Werkzeug \texttt{tsx} die TypeScript-Dateien direkt ohne manuellen Build-Schritt aus~\cite{SpechtNode}.
 
-Anwendungscode läuft in Node in einem einzelnen Haupt-Thread mit einer Event Loop~\cite{NodeEventLoop,SpechtNode}. Langsame \gls{io}-Operationen wie Netzwerk- oder Dateizugriffe blockieren diesen Thread nicht (Non-Blocking \gls{io}), sondern gehen an die Bibliothek \texttt{libuv}~\cite{LibuvDocs}. Sie nutzt Betriebssystem-Mechanismen wie \texttt{epoll}, \texttt{kqueue} oder IOCP und reiht fertige Operationen als Callback wieder in die Phasen der Event Loop ein (Abbildung~\ref{fig:eventloop}). Zwischen zwei Callbacks leert Node vorrangig die Microtask-Warteschlangen (\texttt{process.nextTick()} und aufgelöste Promises), bevor die nächste Phase startet~\cite{NodeEventLoop}. Da nie zwei Callbacks gleichzeitig laufen, brauchen Datenstrukturen im Speicher des Haupt-Threads keine Sperren.
+Anwendungscode läuft in Node in einem einzelnen Haupt-Thread mit einer Event Loop~\cite{NodeEventLoop,SpechtNode}. Langsame \gls{io}-Operationen wie Netzwerk- oder Dateizugriffe blockieren diesen Thread nicht (Non-Blocking \gls{io}), sondern laufen asynchron im Hintergrund ab. Sobald ein Vorgang abgeschlossen ist, landet das zugehörige Ereignis als Callback in der Warteschlange der Event Loop und wird nacheinander im Haupt-Thread abgearbeitet (Abbildung~\ref{fig:eventloop}). Da nie zwei Callbacks gleichzeitig laufen, brauchen Datenstrukturen im Speicher des Haupt-Threads keine Sperren.
 
 \begin{figure}[ht]
 \centering
 \resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[font=\sffamily\scriptsize, >=Stealth,
-  box/.style={draw, rounded corners=2pt, fill=white, minimum width=2.9cm, minimum height=0.85cm, align=center},
-  q/.style={draw, rounded corners=2pt, fill=black!5, minimum width=3.1cm, minimum height=0.8cm, align=center},
-  grp/.style={draw, rounded corners=4pt, fill=black!3, inner sep=10pt}]
-  \node[box] (stack) at (0,0.4) {\textbf{Call Stack}\\(1 Haupt-Thread / V8)};
-  \node[q] (micro) at (0,-2.0) {\textbf{Microtask Queues}\\(\texttt{nextTick}, Promises)};
-  \node[q] (phases) at (6.2,-2.0) {\textbf{Event Loop Phasen}\\(Timers $\rightarrow$ I/O $\rightarrow$ Immediate $\rightarrow$ Close)};
-  \node[box] (libuv) at (12.4,-2.0) {\textbf{libuv / OS-Kernel}\\(\texttt{epoll}, \texttt{kqueue}, IOCP)};
-  \node[box] (workers) at (6.2,0.4) {\textbf{Worker Threads}\\(\texttt{worker\_threads}, eigener Heap)};
+  box/.style={draw, rounded corners=2pt, fill=white, minimum width=3.3cm, minimum height=0.85cm, align=center},
+  q/.style={draw, rounded corners=2pt, fill=black!5, minimum width=3.4cm, minimum height=0.85cm, align=center},
+  grp/.style={draw, rounded corners=4pt, fill=black!3, inner sep=9pt}]
+  \node[box] (stack) at (0,0.3) {\textbf{Haupt-Thread}\\(Call Stack)};
+  \node[box] (workers) at (6.2,0.3) {\textbf{Worker Threads}\\(\texttt{worker\_threads})};
+  \node[q] (loop) at (3.1,-1.8) {\textbf{Event Loop}\\(Callback-Queue)};
+  \node[box] (io) at (11.6,-1.8) {\textbf{Asynchrone \gls{io}}\\(Netzwerk, Dateisystem)};
 
   \begin{scope}[on background layer]
-    \node[grp, fit=(stack)(micro)(phases)(workers), label={[font=\sffamily\small\bfseries]above:Node-Prozess}] {};
+    \node[grp, fit=(stack)(workers)(loop), label={[font=\sffamily\small\bfseries]above:Node-Prozess}] {};
   \end{scope}
 
-  \draw[<->, thick] (stack.south) -- node[left=2pt, fill=white, inner sep=1.5pt] {Microtasks} (micro.north);
-  \draw[->] (phases.north west) -- node[above, sloped, fill=white, inner sep=1.5pt] {nächster Callback} (stack.south east);
-  \draw[->] (stack.east) -- node[above, fill=white, inner sep=1.5pt] {\texttt{postMessage()}} (workers.west);
-  \draw[->] (workers.south) -- node[right=2pt, fill=white, inner sep=1.5pt] {Ergebnis-Event} (phases.north);
-  \draw[->] (phases.east) -- node[above, fill=white, inner sep=1.5pt] {Async \gls{io}} (libuv.west);
-  \draw[->, dashed] (libuv.south) -- ++(0,-0.65) -| node[below, pos=0.25, fill=white, inner sep=1.5pt] {Callback nach Abschluss} (phases.south);
+  \draw[->] (loop.west) -| node[left=3pt, pos=0.75, align=right] {nächster\\Callback} (stack.south);
+  \draw[->] (stack.east) -- node[above=2pt] {\texttt{postMessage()}} (workers.west);
+  \draw[->] (workers.south) |- node[right=3pt, pos=0.25, align=left] {Ergebnis-\\Callback} ([yshift=0.22cm]loop.east);
+  \draw[->] ([yshift=-0.15cm]loop.east) -- node[above=2pt, pos=0.82] {Async \gls{io}} ([yshift=-0.15cm]io.west);
+  \draw[->, dashed] (io.south) -- ++(0,-0.45) -| node[below=2pt, pos=0.25] {Callback nach Abschluss} (loop.south);
 \end{tikzpicture}}
-\caption{Zusammenspiel von Call Stack, Microtasks, Event Loop, \texttt{libuv} und Worker Threads in Node}
+\caption{Zusammenspiel von Haupt-Thread, Event Loop, asynchroner \gls{io} und Worker Threads in Node}
 \label{fig:eventloop}
 \end{figure}
 
-Ein synchroner Aufruf, der lange rechnet oder auf eine Datei wartet, hält dagegen die gesamte Event Loop an~\cite{NodeDontBlock}. In dieser Zeit verarbeitet der Server keine anderen WebSocket-Nachrichten mehr. Dafür bietet Node das Modul \texttt{worker\_threads}~\cite{NodeWorkerThreads,SpechtNode}: Jeder Worker besitzt eine eigene V8-Instanz ohne gemeinsamen Speicher und tauscht Aufträge sowie Ergebnisse per \texttt{postMessage()} aus. Über Promises gekapselt arbeitet ein Worker-Pool genauso wie regulärer \texttt{async}/\texttt{await}-Code, ohne für jede Anfrage neue Threads zu starten.
+Ein synchroner Aufruf, der lange rechnet oder auf eine Datei wartet, hält dagegen die gesamte Event Loop an~\cite{NodeDontBlock}. In dieser Zeit verarbeitet der Server keine anderen WebSocket-Nachrichten mehr. Dafür bietet Node das Modul \texttt{worker\_threads}~\cite{NodeWorkerThreads,SpechtNode}: Jeder Worker besitzt eine eigene Laufzeitumgebung ohne gemeinsamen Speicher und tauscht Aufträge sowie Ergebnisse per \texttt{postMessage()} aus. Über Promises gekapselt arbeitet ein Worker-Pool genauso wie regulärer \texttt{async}/\texttt{await}-Code, ohne für jede Anfrage neue Threads zu starten.
 
-Express ist ein schlankes Web-Framework auf Basis des Node-\texttt{http}-Moduls, das Anfragen über Router und eine Kette aus Middleware-Funktionen verarbeitet~\cite{ExpressDocs,SpechtExpress}. Jede Middleware erhält Request, Response und \texttt{next()} zum Weitergeben an die nächste Stufe. Version~5 von Express fängt abgelehnte Promises in asynchronen Route-Handlern automatisch ab und leitet sie direkt an die Fehler-Middleware weiter~\cite{Express5Migration}. Außerdem verlangt das Routing von Express~5 durch \texttt{path-to-regexp}~v8 benannte Wildcards wie \texttt{/\{*splat\}} für Catch-All-Routen. Für Authentifizierungsaktionen wie \texttt{/login} oder \texttt{/auth/refresh}, die keine reinen Ressourcenzugriffe sind, nutzt das Projekt explizite \texttt{POST}-Endpunkte~\cite{SpechtREST}. WebSockets bringt Express nicht selbst mit; dafür wird die Express-App an ein explizites \texttt{http.Server}-Objekt übergeben, auf dessen \texttt{upgrade}-Ereignis die Bibliothek \texttt{ws} lauscht~\cite{wsLib}.
+Express ist ein schlankes Web-Framework auf Basis des Node-\texttt{http}-Moduls, das Anfragen über Router und eine Kette aus Middleware-Funktionen verarbeitet~\cite{ExpressDocs,SpechtExpress}. Jede Middleware erhält Request, Response und \texttt{next()} zum Weitergeben an die nächste Stufe. Express~5 fängt abgelehnte Promises in asynchronen Handlern automatisch ab und leitet sie direkt an die Fehler-Middleware weiter~\cite{Express5Migration}. Für Authentifizierungsaktionen wie \texttt{/login} oder \texttt{/auth/refresh} nutzt das Projekt explizite \texttt{POST}-Endpunkte~\cite{SpechtREST}. WebSockets bringt Express nicht selbst mit; dafür wird die App an ein \texttt{http.Server}-Objekt übergeben, auf dessen \texttt{upgrade}-Ereignis die Bibliothek \texttt{ws} lauscht~\cite{wsLib}.
 
 \section{React}
 \label{sec:react}
 
-React beschreibt Benutzeroberflächen deklarativ über funktionale Komponenten~\cite{ReactDocs}. Jede Komponente leitet aus ihren Props und ihrem State ab, wie ihr Ausschnitt des \gls{dom} aussehen soll. Ändert sich ein Zustandswert, wertet React die Komponente neu aus und überträgt nur die Unterschiede ins \gls{dom}. Im Gegensatz zu WebSocket-Nachrichten, die asynchron von außen eintreffen, läuft dieses Rendering rein zustandsorientiert.
-
-Für Zustand und Seiteneffekte stellt React Hooks bereit: \texttt{useState} stößt bei Änderungen ein erneutes Rendern an, während \texttt{useRef} eine veränderliche Referenz ohne erneutes Rendern hält. \texttt{useEffect} synchronisiert die Komponente mit externen Systemen und liefert optional eine Aufräumfunktion zurück~\cite{ReactSyncEffects}. Im Entwicklungsmodus mit \texttt{StrictMode} führt React jeden Effect zweimal aus (Aufbau, Aufräumen, erneuter Aufbau), damit fehlende Aufräumlogik sofort auffällt~\cite{ReactStrictMode}. Ein WebSocket-Hook darf dabei keine offenen Doppelverbindungen hinterlassen.
+React beschreibt Benutzeroberflächen deklarativ über funktionale Komponenten, die aus Props und State ableiten, wie ihr Ausschnitt des \gls{dom} aussehen soll~\cite{ReactDocs}. Ändert sich ein Zustandswert, aktualisiert React gezielt nur die geänderten Stellen. Für lokalen Zustand und Seiteneffekte stehen Hooks bereit: \texttt{useState} löst bei Änderungen ein erneutes Rendern aus, \texttt{useRef} hält eine veränderliche Referenz ohne erneutes Rendern (etwa für die Socket-Instanz), und \texttt{useEffect} verwaltet den Verbindungsaufbau inklusive Aufräumfunktion beim Beenden~\cite{ReactSyncEffects}.
 
 \section{Zustandsverwaltung mit Zustand}
 \label{sec:zustand}
 
-Wenn viele Komponenten auf dieselben Live-Daten zugreifen, etwa auf Lobbys, Freunde oder Chats, wird das Durchreichen über Props unübersichtlich. Zudem schließen einmalig registrierte Socket-Handler über ihre Closure nur den Zustand zum Zeitpunkt des Verbindungsaufbaus ein (veraltete Closures).
-
-\textit{Zustand} löst beide Probleme über einen zentralen Store außerhalb des Komponentenbaums~\cite{ZustandDocs}. Mit \texttt{create()} werden Daten und Änderungsfunktionen gemeinsam definiert. Komponenten wählen über Selektoren nur die benötigten Felder aus und rendern erst neu, wenn sich genau diese Felder ändern. Imperativer Code wie der \texttt{onmessage}-Callback eines Sockets greift über \texttt{getState()} direkt auf den Store zu und liest immer den aktuellen Stand.
+Wenn viele Komponenten auf dieselben Live-Daten zugreifen (Lobbys, Freunde, Chats), wird das Durchreichen über Props unübersichtlich, und einmalig registrierte Socket-Handler würden sonst auf veraltete Closures zugreifen. \textit{Zustand} hält daher alle geteilten Daten und Änderungsfunktionen in einem zentralen Store außerhalb des Komponentenbaums~\cite{ZustandDocs}: Komponenten abonnieren per Selektor nur ihre benötigten Felder, während der \texttt{onmessage}-Callback über \texttt{getState()} stets den aktuellen Stand liest.
 
 \section{Grundlagen kollaborativer Anwendungen}
 \label{sec:kollab}
 
-Kollaborative Anwendungen erlauben es mehreren Nutzern, gleichzeitig auf einem gemeinsamen Datenbestand zu arbeiten. Neben der gemeinsamen Datenhaltung zählt dazu \textit{Awareness} (bzw.\ Presence): Hinweise darauf, wer anwesend ist oder gerade etwas tut, erleichtern die Abstimmung zwischen den Teilnehmern~\cite{Dourish1992}. In der Spiellobby erfüllen die Online-Anzeige der Freunde und die Meldung, wer gerade schreibt, genau diese Rolle.
-
-Wenn mehrere Teilnehmer gleichzeitig denselben Inhalt ändern, können Konflikte entstehen. Für paralleles Texteditieren existieren dezentrale Verfahren wie \gls{ot}, das Operationen gegeneinander transformiert~\cite{Ellis1989}, und \glspl{crdt}, deren Datenstrukturen unabhängig von der Reihenfolge auf denselben Endzustand konvergieren~\cite{Shapiro2011}.
-
-Wo ein zentraler Server erreichbar ist, reicht oft ein serverautoritatives Modell~\cite{Kleppmann2017}. Alle Schreibwünsche gehen an den Server, der sie prüft, in eine feste Reihenfolge bringt und das Ergebnis an alle beteiligten Clients schickt. So entstehen auf den Clients keine dauerhaft widersprüchlichen Zustände. Die Spiellobby folgt diesem Ansatz.
+Kollaborative Anwendungen erlauben es mehreren Nutzern, gleichzeitig auf einem gemeinsamen Datenbestand zu arbeiten. Dazu zählt auch \textit{Awareness}, also Hinweise darauf, wer anwesend ist oder gerade etwas tut (Online-Status und Tipp-Anzeige)~\cite{Dourish1992}. Um Konflikte bei gleichzeitigen Änderungen auszuschließen, nutzt die Spiellobby ein serverautoritatives Modell~\cite{Kleppmann2017}: Alle Änderungswünsche gehen an den Server, der sie prüft, in eine feste Reihenfolge bringt und das Ergebnis an alle beteiligten Clients verteilt.
