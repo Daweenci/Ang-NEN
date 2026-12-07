@@ -2,27 +2,31 @@
 \label{kap:backend}
 \verfasser{\autorSE}
 
-Das Backend befindet sich im Verzeichnis \texttt{server/} und ist vollständig in TypeScript (\textit{Node.ts}) umgesetzt~\cite{SpechtNode,SpechtTS}. Die Quelldateien unter \texttt{server/src/} werden über den TypeScript-Compiler \texttt{tsc} nach ES2022 und in das Modulsystem \texttt{nodenext} nach \texttt{server/dist/} übersetzt~\cite[Folie~64--65]{SpechtNode}. Im Folgenden sind die Module nach ihrer Verantwortung gegliedert (die jeweils kompilierten Dateien unter \texttt{dist/} tragen identische Namen mit der Endung \texttt{.js}):
+Das Backend liegt im Verzeichnis \texttt{server/} und ist vollständig in TypeScript (\textit{Node.ts}) geschrieben~\cite{SpechtNode,SpechtTS}. Der Compiler \texttt{tsc} übersetzt die Quelldateien aus \texttt{server/src/} nach ES2022 und \texttt{nodenext} in den Ordner \texttt{server/dist/}, wobei die kompilierten Dateien dieselben Namen mit der Endung \texttt{.js} tragen. Die Module sind wie folgt aufgeteilt:
 
 \begin{description}
-  \item[\texttt{index.ts}] Einstiegspunkt, Express-5-Anwendung, Fehlerbehandlung und \gls{http}-Server
-  \item[\texttt{middleware/logger.ts}] \gls{http}-Logging-Middleware für Methode, Pfad, Status und Laufzeit
+  \item[\texttt{index.ts}] Startpunkt, Express-5-App, Fehlerbehandlung, \gls{http}-Server und Shutdown
+  \item[\texttt{middleware/logger.ts}] Logging-Middleware für Methode, Pfad, Status und Laufzeit
   \item[\texttt{types.ts}] gemeinsame TypeScript-Interfaces für Domänenobjekte, Protokoll und Worker
   \item[\texttt{auth.ts}, \texttt{jwt.ts}, \texttt{session.ts}] Anmeldung, Erneuerung, Abmeldung, Access-Token und Cookies
   \item[\texttt{websocket.ts}] WebSocket-Server, Handshake-Prüfung und Nachrichten-Routing
   \item[\texttt{handlers.ts}] Fachlogik für Lobbys, Freunde, Chat und Einladungen
-  \item[\texttt{broadcasting.ts}, \texttt{util.ts}] Nachrichtenverteilung, \gls{dto}-Abbildung und Hilfsfunktionen
-  \item[\texttt{state.ts}, \texttt{messageTypes.ts}] In-Memory-Zustand und gemeinsame Nachrichtentypen
-  \item[\texttt{database.ts}, \texttt{passwords.ts}] typsichere asynchrone Fassaden für die Worker Threads
+  \item[\texttt{broadcasting.ts}, \texttt{util.ts}] Nachrichtenverteilung, \gls{dto}-Abbildung und Aufräumhilfen
+  \item[\texttt{state.ts}, \texttt{messageTypes.ts}] In-Memory-Zustand, Tipp-Timer und Nachrichtentypen
+  \item[\texttt{database.ts}, \texttt{passwords.ts}] asynchrone Fassaden für die Worker Threads
   \item[\texttt{workers/}] generischer \texttt{WorkerPool}, Datenbank-Worker und Passwort-Worker
   \item[\texttt{db.ts}, \texttt{*Store.ts}] synchrone SQLite-Zugriffe innerhalb des Datenbank-Workers
 \end{description}
 
 \section{Express-Server, Middleware und REST-Authentifizierung}
 
-Beim Serverstart lädt \texttt{index.ts} zunächst die Umgebungsvariablen aus \texttt{server/.env}, startet den Datenbank-Worker und wartet über \texttt{await initDatabase()}, bis das Schema initialisiert ist (Listing~\ref{lst:index}). Ein stündlicher Timer entfernt anschließend abgelaufene Einträge aus der Tabelle der Refresh-Tokens. Danach werden Express~5 mit der JSON-Parser-Middleware, der eigenen Logging-Middleware \texttt{httpLogger()} sowie dem Authentifizierungs-Router konfiguriert. Eine \gls{cors}-Middleware wird nicht eingebunden, da Client und API im Produktivbetrieb direkt und in der Entwicklung über den Vite-Proxy unter demselben Ursprung laufen (Anhang~\ref{anh:setup})~\cite[Folie~13--21]{SpechtExpress}. Existiert ein gebauter Client unter \texttt{client/dist/}, liefert Express die statischen Dateien aus und fängt unbekannte \texttt{GET}-Routen über das für Express~5 erforderliche benannte Wildcard-Muster \texttt{/\{*splat\}} auf \texttt{index.html} ab~\cite{Express5Migration}. Eine abschließende Fehler-Middleware unterscheidet syntaktisch fehlerhafte \gls{json}-Anfragen (Statuscode 400) von unerwarteten Serverfehlern (Statuscode 500).
+Beim Start lädt \texttt{index.ts} die Umgebungsvariablen aus \texttt{server/.env}, prüft mit \texttt{assertJwtSecret()}, ob \texttt{JWT\_SECRET} gesetzt ist, und wartet auf \texttt{await initDatabase()}, bis der Datenbank-Worker das Schema geladen hat (Listing~\ref{lst:index}). Fehlt \texttt{JWT\_SECRET}, bricht der Prozess sofort ab, statt erst bei der ersten Anmeldung zu scheitern. Ein stündlicher Timer entfernt danach abgelaufene Refresh-Tokens aus der Datenbank.
+
+Anschließend bindet Express~5 den JSON-Parser, die eigene Middleware \texttt{httpLogger()} und den Authentifizierungs-Router ein. Eine \gls{cors}-Middleware ist nicht nötig, weil Client und API im Produktivbetrieb direkt und in der Entwicklung über den Vite-Proxy unter demselben Ursprung laufen (Anhang~\ref{anh:setup})~\cite{SpechtExpress}. Existiert ein Client-Build unter \texttt{client/dist/} (oder einem über \texttt{CLIENT\_DIST\_DIR} gesetzten Pfad), liefert Express die statischen Dateien aus und leitet unbekannte \texttt{GET}-Pfade über das in Express~5 vorgeschriebene benannte Wildcard-Muster \texttt{/\{*splat\}} auf \texttt{index.html} um~\cite{Express5Migration}. Eine Fehler-Middleware am Ende der Kette beantwortet fehlerhaftes \gls{json} mit Statuscode 400 und sonstige Serverfehler mit 500.
 
 \begin{lstlisting}[language=TypeScript, caption={Aufbau des Servers in \texttt{index.ts} (gekürzt)}, label=lst:index]
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
+assertJwtSecret();
 await initDatabase(); // startet den Datenbank-Worker
 
 const app = express();
@@ -38,13 +42,13 @@ if (fs.existsSync(CLIENT_DIST)) {
 }
 
 const server = new Server(app);
-attachWebSocketServer(server);
+const wss = attachWebSocketServer(server);
 server.listen(Number(process.env.PORT) || 4000);
 \end{lstlisting}
 
-Wie in den Vorlesungsunterlagen vorgesehen, wird der \gls{http}-Server explizit mittels \texttt{new Server(app)} instanziiert und anschließend an den WebSocket-Server übergeben~\cite[Folie~12, 42]{SpechtExpress}. Dadurch teilen sich Express und \texttt{ws} denselben Port. Beim Beenden über \texttt{SIGINT} oder \texttt{SIGTERM} schließt \texttt{shutdown()} zuerst den \gls{http}-Server und fährt danach geordnet die Datenbankverbindung und alle Worker-Pools herunter.
+Die Express-App wird einem explizit erzeugten \texttt{http.Server} übergeben, an den sich anschließend der WebSocket-Server hängt~\cite{SpechtExpress}. Dadurch laufen \gls{http} und WebSockets auf demselben Port. Bei \texttt{SIGINT} oder \texttt{SIGTERM} schließt \texttt{shutdown()} zuerst alle offenen WebSocket-Clients mit Statuscode \texttt{1001}, wartet auf \texttt{server.close()} (mit einem Timeout von 500\,ms für hängende Sockets) und beendet danach Datenbank und Worker-Pools.
 
-Die eigene Middleware \texttt{httpLogger()} in \texttt{middleware/logger.ts} folgt dem Pipe-Prinzip aus \cite[Folie~57--64]{SpechtExpress} (Listing~\ref{lst:logger}). Im Unterschied zu einem allgemeinen Debug-Logger werden Request-Body und \texttt{Cookie}-Header bewusst nicht protokolliert, damit weder Klartext-Passwörter bei \texttt{/login} noch Session-Cookies in Server-Logs gelangen. Stattdessen erfasst die Middleware über das \texttt{finish}-Ereignis der Response den endgültigen Statuscode und die Bearbeitungsdauer in Millisekunden.
+Die Middleware \texttt{httpLogger()} in \texttt{middleware/logger.ts} nutzt das Pipe-Prinzip von Express~\cite{SpechtExpress} (Listing~\ref{lst:logger}). Sie protokolliert bewusst weder Request-Body noch \texttt{Cookie}-Header, damit Passwörter und Session-Tokens nie im Server-Log landen. Über das \texttt{finish}-Ereignis der Response misst sie die Laufzeit in Millisekunden und schreibt Methode, Pfad, Statuscode und Dauer aus.
 
 \begin{lstlisting}[language=TypeScript, caption={Logging-Middleware in \texttt{middleware/logger.ts} (gekürzt)}, label=lst:logger]
 export function httpLogger(options: LoggerOptions = {}): RequestHandler {
@@ -61,7 +65,9 @@ export function httpLogger(options: LoggerOptions = {}): RequestHandler {
 }
 \end{lstlisting}
 
-In \texttt{auth.ts} setzt der Router die Endpunkte \texttt{POST /register}, \texttt{POST /login}, \texttt{POST /auth/refresh} und \texttt{POST /auth/logout} als nicht-CRUD-Aktionen per \texttt{POST} um~\cite[Folie~35--38]{SpechtREST}. Da Express~5 abgelehnte Promises in asynchronen Handlern automatisch an die Fehler-Middleware durchreicht, entfällt eine zusätzliche Try-Catch-Wrapper-Funktion vollständig~\cite{Express5Migration}. Bei der Registrierung prüfen die Routen zunächst auf nicht-leere Zeichenketten für Benutzername und Passwort, hashen das Passwort mit bcrypt und Kostenfaktor 10~\cite{Provos1999} in einem Passwort-Worker und legen den Spieler in SQLite an. Bei der Anmeldung vergleicht derselbe Worker-Pool das übergebene Passwort mit dem gespeicherten Hash. Im Erfolgsfall erzeugt \texttt{startSession()} über den Datenbank-Worker eine neue Sitzungs-ID (\texttt{family\_id}) samt erstem Refresh-Token und signiert ein Access-Token (Listing~\ref{lst:jwt}). Dieses \gls{jwt}~\cite{RFC7519} enthält Spieler- sowie Sitzungs-ID und wird mittels \gls{hmac}-SHA256 (\texttt{HS256}) und \texttt{JWT\_SECRET} geschützt. Seine Standardgültigkeit beträgt 15 Minuten (\texttt{ACCESS\_TOKEN\_TTL\_SECONDS}).
+Der Router in \texttt{auth.ts} setzt die vier Authentifizierungspfade \texttt{/register}, \texttt{/login}, \texttt{/auth/refresh} und \texttt{/auth/logout} als \texttt{POST}-Endpunkte um~\cite{SpechtREST}. Da Express~5 abgelehnte Promises in asynchronen Handlern automatisch an die Fehler-Middleware weiterreicht, ist keine eigene Try-Catch-Hilfsfunktion nötig~\cite{Express5Migration}. Die Hilfsfunktion \texttt{readCredentials()} trimmt den Benutzernamen und lehnt leere oder nur aus Leerzeichen bestehende Eingaben mit Statuscode 400 ab. Bei der Registrierung hasht der Passwort-Worker das Passwort mit bcrypt und Kostenfaktor 10~\cite{Provos1999}, bevor der Datenbank-Worker das Konto anlegt. Ist der Name bereits vergeben, wirft \texttt{playerStore.ts} einen \texttt{UsernameTakenError}, und der Endpunkt antwortet mit Statuscode 400 und der festen Meldung \enquote{Username already taken}, ohne interne SQLite-Fehlermeldungen nach außen zu geben. Bei der Anmeldung vergleicht derselbe Worker-Pool das Passwort mit dem gespeicherten Hash.
+
+Im Erfolgsfall erzeugt \texttt{startSession()} eine neue Sitzungs-ID (\texttt{family\_id}) samt erstem Refresh-Token und signiert ein Access-Token (\gls{jwt}~\cite{RFC7519}) mit Spieler- und Sitzungs-ID per \gls{hmac}-SHA256 (Listing~\ref{lst:jwt}). Dessen Standardgültigkeit liegt bei 15 Minuten (\texttt{ACCESS\_TOKEN\_TTL\_SECONDS}).
 
 \begin{lstlisting}[language=TypeScript, caption={Erzeugen und Prüfen des Access-Tokens in \texttt{jwt.ts} (gekürzt)}, label=lst:jwt]
 export function generateJWT(playerID: string, sessionID: string): string {
@@ -80,7 +86,7 @@ export function parseJWT(token: string): SessionClaims {
 }
 \end{lstlisting}
 
-Beide Tokens werden über \texttt{setSessionCookies()} in \texttt{session.ts} ausschließlich als Cookies gesetzt und erscheinen nie im \gls{json}-Antwortkörper (Listing~\ref{lst:session}). Für das Auslesen beim WebSocket-Handshake nutzt \texttt{session.ts} die Bibliothek \texttt{cookie}~\cite{CookiePkg}, da rohe \texttt{http.IncomingMessage}-Objekte im Upgrade-Handler nicht durch den Express-Cookie-Parser laufen. Alle Cookies tragen \texttt{httpOnly: true} sowie \texttt{sameSite: 'strict'}~\cite{RFC6265,OWASPSession}, und das Refresh-Cookie ist über \texttt{path: '/auth'} zusätzlich auf die Authentifizierungspfade begrenzt.
+Beide Tokens setzt \texttt{setSessionCookies()} in \texttt{session.ts} mit den in Abschnitt~\ref{sec:wsauth} beschriebenen Attributen (\texttt{HttpOnly}, \texttt{SameSite=Strict}, in Produktion \texttt{Secure}, Pfad \texttt{/auth} für das Refresh-Cookie) ausschließlich als Cookies (Listing~\ref{lst:session}). Für das Auslesen beim WebSocket-Handshake nutzt \texttt{session.ts} die Bibliothek \texttt{cookie}~\cite{CookiePkg}, da rohe Node-Requests im \texttt{upgrade}-Handler nicht durch Express-Middleware laufen.
 
 \begin{lstlisting}[language=TypeScript, caption={Setzen der Cookies in \texttt{session.ts} (gekürzt)}, label=lst:session]
 function baseOptions(): CookieOptions {
@@ -99,14 +105,7 @@ export function setSessionCookies(res: Response, accessToken: string, refreshTok
 }
 \end{lstlisting}
 
-Ein Refresh-Token besteht aus 32 zufälligen Bytes (\texttt{crypto.randomBytes()}), von denen die Tabelle \texttt{refresh\_tokens} lediglich den SHA-256-Hash gemeinsam mit \texttt{player\_id}, \texttt{family\_id} und Ablaufzeit (14 Tage gleitend) ablegt. Der Endpunkt \texttt{POST /auth/refresh} ruft \texttt{rotateRefreshToken()} auf, das als atomare SQLite-Transaktion vier Fälle unterscheidet (Listing~\ref{lst:rotate}):
-
-\begin{itemize}
-  \item \textbf{gültiges Token:} Der bestehende Eintrag wird als verbraucht markiert (\texttt{'rotated'}), ein neues Token derselben Familie angelegt und beide Cookies neu gesetzt.
-  \item \textbf{vor weniger als 30 Sekunden ersetztes Token:} Der Server erkennt eine kurz aufeinanderfolgende Anfrage (etwa beim parallelen Öffnen zweier Browser-Tabs) und antwortet ohne Sperre mit 200.
-  \item \textbf{bereits früher ersetztes Token:} Es liegt eine mögliche Token-Wiederverwendung vor. Alle Tokens der gesamten Sitzung werden sofort gesperrt (\texttt{'reuse'})~\cite[Abschn.~4.14.2]{RFC9700}.
-  \item \textbf{unbekanntes, abgelaufenes oder gesperrtes Token:} Die Cookies werden gelöscht und die Anfrage mit Statuscode 401 beantwortet.
-\end{itemize}
+Ein Refresh-Token besteht aus 32 zufälligen Bytes (\texttt{crypto.randomBytes()}), von denen in \texttt{refresh\_tokens} nur der SHA-256-Hash abgelegt wird. Bei \texttt{POST /auth/refresh} führt \texttt{rotateRefreshToken()} die in Abschnitt~\ref{sec:wsauth} beschriebene Rotation als atomare SQLite-Transaktion aus und unterscheidet dabei gültige Tokens, Anfragen innerhalb des 30-Sekunden-Karenzfensters (\texttt{'grace'}), Wiederverwendung eines früher rotierten Tokens (Sperrung der Familie mit \texttt{'reuse'}~\cite[Abschn.~4.14.2]{RFC9700}) sowie abgelaufene oder unbekannte Tokens (Listing~\ref{lst:rotate}).
 
 \begin{lstlisting}[language=TypeScript, caption={Rotation des Refresh-Tokens in \texttt{refreshTokenStore.ts} (vereinfacht)}, label=lst:rotate]
 function rotate(token: string): RefreshRotationResult {
@@ -129,20 +128,12 @@ export function rotateRefreshToken(token: string): RefreshRotationResult {
 }
 \end{lstlisting}
 
-Bei \texttt{POST /auth/logout} sperrt \texttt{revokeSessionByToken()} alle Refresh-Tokens der Sitzung mit dem Grund \texttt{'logout'}, schließt über \texttt{closeSessionConnection()} die offene WebSocket-Verbindung der zugehörigen \texttt{sessionID} mit Code \texttt{4000} und entfernt beide Cookies. Abgelaufene Zeilen bleiben bis zum Ablaufdatum für die Wiederverwendungserkennung erhalten und werden erst danach stündlich gelöscht.
+Bei \texttt{POST /auth/logout} sperrt \texttt{revokeSessionByToken()} alle Tokens der Sitzung mit dem Grund \texttt{'logout'}, schließt die offene WebSocket-Verbindung dieser \texttt{sessionID} über \texttt{closeSessionConnection()} mit Code \texttt{4000} und löscht beide Cookies. Gesperrte Einträge bleiben bis zu ihrem Ablaufdatum in der Tabelle, damit eine spätere Wiederverwendung erkannt wird. Abgelaufene Einträge entfernt \texttt{deleteExpiredRefreshTokens()} beim Start und danach stündlich.
 
 \section{WebSocket-Server und Nachrichten-Routing}
 \label{sec:ws-server}
 
-In \texttt{websocket.ts} erzeugt \texttt{attachWebSocketServer()} einen \texttt{WebSocketServer} aus \texttt{ws} mit \texttt{noServer: true}~\cite{wsLib}. Dadurch akzeptiert \texttt{ws} eingehende Upgrade-Anfragen nicht automatisch, sondern überlässt die Vorabprüfung einem eigenen Listener auf dem \texttt{upgrade}-Ereignis des \gls{http}-Servers (Listing~\ref{lst:upgrade}). Diese Struktur entspricht den Sicherheitsleitlinien zur Vermeidung von \gls{cswsh}~\cite{OWASPWebSocket,wsLib}.
-
-\begin{enumerate}
-  \item \textbf{Pfadprüfung:} Alle Anfragen außerhalb von \texttt{/ws} werden direkt geschlossen.
-  \item \textbf{Ursprungsprüfung:} Der Browser-Header \texttt{Origin} muss in \texttt{ALLOWED\_ORIGINS} enthalten sein, andernfalls folgt \texttt{403 Forbidden}~\cite[Abschn.~10.2]{RFC6455}.
-  \item \textbf{Authentifizierung:} \texttt{authenticateRequest()} liest das Access-Token aus dem Cookie \texttt{session}, prüft die Signatur mit \texttt{parseJWT()} und lädt den zugehörigen Datensatz asynchron über den Datenbank-Worker. Bei fehlendem, ungültigem oder abgelaufenem Token antwortet der Server mit \texttt{401 Unauthorized}, wodurch der Client eine Sitzungserneuerung über \texttt{/auth/refresh} auslöst.
-\end{enumerate}
-
-Nur wenn alle drei Schritte erfolgreich sind, schließt \texttt{wss.handleUpgrade()} den Handshake mit Statuscode 101 ab.
+In \texttt{websocket.ts} erzeugt \texttt{attachWebSocketServer()} einen \texttt{WebSocketServer} mit \texttt{noServer: true}~\cite{wsLib}. So übernimmt \texttt{ws} keine Handshakes automatisch, sondern ein eigener Listener auf dem \texttt{upgrade}-Ereignis des \gls{http}-Servers prüft jede Anfrage vorab gegen \gls{cswsh} und unbefugten Zugriff (Listing~\ref{lst:upgrade})~\cite{OWASPWebSocket,wsLib}. Zuerst verwirft \texttt{handleUpgrade()} jeden Pfad außer \texttt{/ws}. Danach gleicht es den Header \texttt{Origin} gegen \texttt{ALLOWED\_ORIGINS} ab (\texttt{403 Forbidden})~\cite[Abschn.~10.2]{RFC6455}. Zuletzt liest \texttt{authenticateRequest()} das Cookie \texttt{session}, prüft die Signatur mit \texttt{parseJWT()} und lädt den Spielerdatensatz asynchron aus dem Datenbank-Worker (\texttt{401 Unauthorized} bei fehlendem, ungültigem oder abgelaufenem Token). Erst wenn alle drei Prüfungen bestanden sind, schließt \texttt{wss.handleUpgrade()} den Handshake mit Code 101 ab.
 
 \begin{lstlisting}[language=TypeScript, caption={Prüfung des Handshakes in \texttt{websocket.ts} (gekürzt)}, label=lst:upgrade]
 const wss = new WebSocketServer({ noServer: true });
@@ -171,11 +162,11 @@ async function handleUpgrade(
 }
 \end{lstlisting}
 
-Im \texttt{connection}-Ereignis lädt \texttt{registerConnection()} zunächst parallel per \texttt{Promise.all()} offene Freundschaftsanfragen und Freundesliste aus dem Datenbank-Worker. Erst danach verändert die Funktion ohne weiteres \texttt{await} den Zustand im Speicher: Eine eventuell noch aktive ältere Verbindung desselben Spielers wird mit Statuscode \texttt{1008} (\enquote{Duplicate login}) beendet, der neue Spieler samt \texttt{sessionID} in \texttt{activePlayers} eingetragen und direkt die \texttt{welcome}-Nachricht versendet. Abschließend benachrichtigt der Server alle aktuell verbundenen Freunde über den Online-Status.
+Im \texttt{connection}-Ereignis lädt \texttt{registerConnection()} zunächst parallel per \texttt{Promise.all()} die offenen Freundschaftsanfragen und die Freundesliste aus der Datenbank. Erst danach verändert sie ohne weiteres \texttt{await} den Zustand im Speicher: Eine eventuell noch aktive ältere Verbindung desselben Spielers wird mit Statuscode \texttt{1008} (\enquote{Duplicate login}) geschlossen, der Spieler samt \texttt{sessionID} in \texttt{activePlayers} eingetragen und direkt die \texttt{welcome}-Nachricht gesendet. Schlägt das Laden während des Verbindungsaufbaus fehl, fängt ein \texttt{.catch()}-Handler den Fehler ab und schließt das Socket mit Code \texttt{1011}. Abschließend benachrichtigt der Server alle verbundenen Freunde über den Online-Status.
 
-Da mehrere Handler asynchron auf den Datenbank-Worker warten, könnten schnell nacheinander eintreffende Nachrichten eines Clients ohne Koordination in veränderter Reihenfolge fertig werden. Um das auszuschließen, hängt \texttt{websocket.ts} jedes eingehende \texttt{message}- und \texttt{close}-Ereignis einer Verbindung an eine eigene Promise-Kette (\texttt{enqueue}). Innerhalb einer Verbindung werden die Nachrichten damit streng sequenziell abgearbeitet, während andere Clients weiter ohne Wartezeit bedient werden.
+Weil mehrere Handler asynchron auf den Datenbank-Worker warten, hängt \texttt{websocket.ts} jedes eingehende \texttt{message}- und \texttt{close}-Ereignis einer Verbindung an eine eigene Promise-Kette (\texttt{enqueue}). Innerhalb einer Verbindung laufen die Nachrichten dadurch in fester Reihenfolge nacheinander ab, während andere Clients parallel bedient werden.
 
-Jede eintreffende Nachricht wird zunächst als \gls{json} geparst und auf ein gültiges Objekt geprüft, bevor anhand von \texttt{msg.type} der passende Handler aus dem typisierten \texttt{routes}-Objekt ermittelt wird (Listing~\ref{lst:routing}). Unbekannte Nachrichtentypen oder Laufzeitfehler in einem Handler fängt \texttt{handleMessage()} ab und meldet sie über \texttt{sendErrorToPlayer()} zurück, sodass eine fehlerhafte Nachricht die Verbindung nicht zum Absturz bringt. Beim Schließen der Verbindung prüft \texttt{handleClose()}, ob das geschlossene Socket noch der aktive Eintrag in \texttt{activePlayers} ist; falls ja, entfernt \texttt{disconnectPlayer()} den Spieler aus Lobbys und Einladungen, aktualisiert alle Lobby-Listen und informiert seine Freunde über den Offline-Status.
+Jede Nachricht wird als \gls{json} geparst; Nicht-Objekte einschließlich \gls{json}-Arrays sowie unbekannte Nachrichtentypen beantwortet \texttt{handleMessage()} mit einer Fehlermeldung (Listing~\ref{lst:routing}). Ausnahmen innerhalb eines Handlers fängt sie ab, sodass die Verbindung offen bleibt. Beim Trennen prüft \texttt{handleClose()}, ob das geschlossene Socket noch der aktive Eintrag in \texttt{activePlayers} ist; wenn ja, räumt \texttt{disconnectPlayer()} offene Tipp-Timer, Lobbys und Einladungen auf, verteilt die neue Lobby-Liste und informiert Freunde über den Offline-Status.
 
 \begin{lstlisting}[language=TypeScript, caption={Nachrichten-Routing in \texttt{websocket.ts} (gekürzt)}, label=lst:routing]
 const routes: Record<string, MessageHandler> = {
@@ -192,7 +183,9 @@ async function handleMessage(player: Player | null, data: RawData): Promise<void
   let parsed: unknown;
   try { parsed = JSON.parse(data.toString()); }
   catch { sendErrorToPlayer(player, 'Invalid message format'); return; }
-  if (!parsed || typeof parsed !== 'object') { sendErrorToPlayer(player, 'Invalid message format'); return; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    sendErrorToPlayer(player, 'Invalid message format'); return;
+  }
 
   const msg = parsed as IncomingMessagePayload;
   const handler = typeof msg.type === 'string' ? routes[msg.type] : undefined;
@@ -204,17 +197,21 @@ async function handleMessage(player: Player | null, data: RawData): Promise<void
 
 \section{Handler und Broadcasting}
 
-Die Handler in \texttt{handlers.ts} arbeiten nach dem einheitlichen Ablauf Eingabe prüfen, Zustand aktualisieren und Ergebnis verteilen. Synchrone In-Memory-Operationen wie Lobbys oder Tipp-Timer laufen direkt, während Operationen auf Spielern, Freunden und privaten Nachrichten über \texttt{async}/\texttt{await} auf den Datenbank-Worker zugreifen. Der Beitritt in eine Lobby über \texttt{joinLobbyHandler()} durchläuft beispielsweise fünf Schritte:
+Die Handler in \texttt{handlers.ts} prüfen zuerst die Berechtigung und Eingaben, ändern dann den Zustand und verteilen das Ergebnis. Operationen auf Lobbys laufen direkt im Speicher, während Konten, Freunde und private Nachrichten über \texttt{async}/\texttt{await} den Datenbank-Worker nutzen. Der Beitritt zu einer Lobby in \texttt{joinLobbyHandler()} durchläuft fünf Schritte:
 
 \begin{enumerate}
-  \item Die Ziel-Lobby wird über ihre ID gesucht; ist der Spieler bereits Mitglied, endet der Handler.
-  \item Befindet sich der Spieler noch in einer anderen Lobby, wird er dort entfernt. Leere Lobbys werden gelöscht, ansonsten erhalten die verbleibenden Mitglieder ein \texttt{lobby\_updated} und alle Clients ein \texttt{lobby\_list}.
-  \item Fehlt eine offene Einladung in \texttt{pendingInvites}, prüft der Server das Lobby-Passwort sowie die maximale Spielerzahl und antwortet im Fehlerfall mit \texttt{join\_lobby\_failed}.
-  \item Der Spieler wird der Lobby hinzugefügt und eine eventuelle Einladung entfernt.
-  \item Der beitretende Spieler erhält \texttt{join\_lobby\_successful} inklusive bisherigem Chatverlauf, die Lobby-Mitglieder erhalten \texttt{lobby\_updated} und alle verbundenen Clients \texttt{lobby\_list}.
+  \item Die Ziel-Lobby wird gesucht; existiert sie nicht, löscht der Server eine eventuell noch offene Einladung und antwortet mit \texttt{join\_lobby\_failed}. Ist der Spieler bereits Mitglied, endet der Handler.
+  \item Noch bevor eine bisherige Lobby verlassen wird, prüft der Server das Passwort (sofern keine Einladung in \texttt{pendingInvites} vorliegt) und anschließend unabhängig von einer Einladung mit \texttt{isLobbyFull()} die maximale Spielerzahl. Scheitert eine Prüfung, erhält der Client \texttt{join\_lobby\_failed}, und eine bisherige Lobby bleibt erhalten.
+  \item Erst wenn der Beitritt zulässig ist, verlässt der Spieler eine eventuelle andere Lobby. Dabei räumt \texttt{clearLobbyTyping()} einen laufenden Tipp-Timer auf, und die alte Lobby wird entweder gelöscht oder per \texttt{lobby\_updated} aktualisiert.
+  \item Der Spieler wird in die neue Lobby eingetragen, und eine vorhandene Einladung wird entfernt.
+  \item Der beitretende Spieler erhält \texttt{join\_lobby\_successful} mit dem bisherigen Chatverlauf, die Mitglieder der Lobby erhalten \texttt{lobby\_updated} und alle Clients erhalten \texttt{lobby\_list}.
 \end{enumerate}
 
-Für das Verteilen von Nachrichten stellt \texttt{broadcasting.ts} spezialisierte Funktionen für eine Lobby (\texttt{broadcastLobbyUpdate}, \texttt{broadcastLobbyChatMessage}, \texttt{broadcastTyping}) sowie für alle verbundenen Spieler (\texttt{broadcastLobbies}) bereit (Listing~\ref{lst:broadcast}). Freundschaftsbenachrichtigungen lesen die aktuelle Freundesliste in \texttt{handlers.ts} und adressieren jeden Empfänger über \texttt{activePlayers.get()}. Alle Versandpfade nutzen die Hilfsfunktion \texttt{sendResponse()}, die vor der \gls{json}-Serialisierung prüft, ob der Empfänger existiert und \texttt{readyState === WebSocket.OPEN} gilt. Vor dem Verlassen des Servers wandelt \texttt{toLobbyDTO()} das interne Lobby-Objekt in ein schlankes \gls{dto} um, sodass Lobby-Passwörter im Klartext und die Server-Socket-Referenzen innerhalb des Backends verbleiben.
+Auch die übrigen Lobby-Handler erzwingen die Zugehörigkeit und Eingabegrenzen: \texttt{createLobbyHandler()} verlangt einen nicht-leeren Namen bis 64 Zeichen, eine Spielerzahl zwischen 2 und 4 sowie bei privaten Lobbys ein nicht-leeres Passwort und verlässt vor dem Anlegen eine bisherige Lobby über \texttt{removePlayerFromLobbies()}. Die Handler \texttt{leaveLobbyHandler()}, \texttt{startGameHandler()}, \texttt{cancelGameHandler()} und \texttt{typingHandler()} akzeptieren Aktionen nur von aktuellen Mitgliedern der jeweiligen Lobby. Ebenso darf nur ein Lobby-Mitglied über \texttt{inviteToLobbyHandler()} einladen, nicht sich selbst und nur bestätigte Freunde (\texttt{areFriends()}); nach dem \texttt{await} prüft der Handler erneut, ob die Lobby im Speicher noch existiert. \texttt{sendLobbyChatMessageHandler()} trimmt den Text und begrenzt ihn wie private Nachrichten auf 2000 Zeichen.
+
+Damit eine Tipp-Anzeige bei einem Verbindungsabbruch nicht bis zum Ablauf des 5-Sekunden-Timers stehen bleibt, speichert \texttt{typingTimers} in \texttt{state.ts} neben dem Timer-Handle auch die Lobby-ID und den Spielernamen. So kann \texttt{clearLobbyTyping()} in \texttt{util.ts} beim Trennen der Verbindung direkt \texttt{player\_typing} mit \texttt{isTyping: false} an die verbleibenden Mitglieder senden, obwohl der Spieler bereits aus \texttt{activePlayers} entfernt wird. Wird eine leere Lobby über \texttt{deleteLobby()} gelöscht, entfernt der Server außerdem alle offenen Einladungen zu dieser Lobby-ID.
+
+Für das Verteilen von Nachrichten stellt \texttt{broadcasting.ts} Hilfsfunktionen für eine Lobby (\texttt{broadcastLobbyUpdate}, \texttt{broadcastLobbyChatMessage}, \texttt{broadcastTyping}) und alle Clients (\texttt{broadcastLobbies}) bereit (Listing~\ref{lst:broadcast}). Freundschaftsbenachrichtigungen lesen die Freundesliste aus der Datenbank und schlagen jeden Empfänger in \texttt{activePlayers} nach. Alle Versandpfade nutzen \texttt{sendResponse()}, das vor \texttt{JSON.stringify()} prüft, ob das Socket offen ist. Vor dem Versand wandelt \texttt{toLobbyDTO()} interne Lobby-Objekte in ein \gls{dto} ohne Passwort und Server-Referenzen um.
 
 \begin{lstlisting}[language=TypeScript, caption={Versand an Lobby-Mitglieder und alle Clients (\texttt{broadcasting.ts}, \texttt{util.ts})}, label=lst:broadcast]
 export function broadcastLobbyUpdate(lobby: Lobby): void {
@@ -238,9 +235,9 @@ export function sendResponse(player: Player | undefined, response: Record<string
 \section{Datenbankzugriff mit SQLite}
 \label{sec:sqlite}
 
-Während in den Lehrveranstaltungen neben relationalen Datenbanken häufig MongoDB als dokumentenorientierter Dienst im Docker-Container behandelt wird~\cite{SpechtMongoDB,SpechtExpress}, nutzt das System bewusst das eingebettete relationale System SQLite über das Paket \texttt{better-sqlite3}~\cite{BetterSqlite3}. Die Entscheidung beruht auf zwei Gründen: Zum einen besitzen die dauerhaften Daten der Anwendung (Spieler, Freundschaftsanfragen, symmetrische Freundschaftsbeziehungen, private Nachrichten und rotierende Refresh-Tokens) klare Fremdschlüsselbeziehungen und Konsistenzregeln, die sich direkt über \texttt{FOREIGN KEY}- und \texttt{CHECK}-Constraints in \gls{sql} durchsetzen lassen~\cite{Gaffney2022}. Zum anderen benötigt SQLite keinen externen Datenbank-Server, sodass der gesamte Prototyp als einzelner Node-Prozess ohne zusätzliche Container-Infrastruktur startet.
+Während in den Lehrveranstaltungen neben relationalen Systemen häufig MongoDB als Dokumentdatenbank in einem eigenen Container behandelt wird~\cite{SpechtMongoDB,SpechtExpress}, nutzt das System SQLite über \texttt{better-sqlite3}~\cite{BetterSqlite3}. Spielerkonten, Freundschaftsanfragen, Freundschaften, private Nachrichten und Refresh-Token-Familien stehen in festen Beziehungen zueinander, die sich direkt über \texttt{FOREIGN KEY}- und \texttt{CHECK}-Constraints in \gls{sql} durchsetzen lassen~\cite{Gaffney2022}. Außerdem startet der Prototyp ohne separaten Datenbankdienst in einem Prozess.
 
-Da \texttt{better-sqlite3} eine rein synchrone \gls{api} bereitstellt, öffnet ausschließlich \texttt{db.ts} innerhalb des Datenbank-Workers die Verbindung zur Datei \texttt{server/game.db} (konfigurierbar über \texttt{DB\_PATH}). Beim Start aktiviert der Server unter anderem den \gls{wal}-Modus (\texttt{journal\_mode = WAL})~\cite{SQLiteWAL}, die Prüfung von Fremdschlüsseln (\texttt{foreign\_keys = ON}) sowie ein \texttt{busy\_timeout} von fünf Sekunden und führt \texttt{schema.sql} aus. Abbildung~\ref{fig:er} zeigt das relationale Schema aus fünf Tabellen.
+Ausschließlich \texttt{db.ts} im Datenbank-Worker öffnet die Datei \texttt{server/game.db} (konfigurierbar über \texttt{DB\_PATH}). Beim Start aktiviert der Server den \gls{wal}-Modus (\texttt{journal\_mode = WAL})~\cite{SQLiteWAL}, die Fremdschlüsselprüfung (\texttt{foreign\_keys = ON}) sowie ein \texttt{busy\_timeout} von fünf Sekunden und lädt \texttt{schema.sql}. Abbildung~\ref{fig:er} zeigt die fünf Tabellen.
 
 \begin{figure}[ht]
 \centering
@@ -262,7 +259,7 @@ Da \texttt{better-sqlite3} eine rein synchrone \gls{api} bereitstellt, öffnet a
 \label{fig:er}
 \end{figure}
 
-Um eine symmetrische Freundschaft unabhängig von der Richtung nur einmal zu speichern, erzwingt eine \texttt{CHECK}-Bedingung auf \texttt{friend\_lists}, dass die lexikographisch kleinere Spieler-ID in der ersten Spalte steht. Im Modul \texttt{friendsStore.ts} bringt die Funktion \texttt{orderedPair()} jedes ID-Paar vor dem Datenbankzugriff in diese kanonische Form (Listing~\ref{lst:pair}). Die Tabelle \texttt{messages} verweist per zusammengesetztem Fremdschlüssel auf genau dieses geordnete Paar in \texttt{friend\_lists}. Wird eine Freundschaft mit \texttt{removeFriend()} beendet, löscht eine SQLite-Transaktion daher zuerst alle Nachrichten dieses Paares und direkt danach den Freundschaftseintrag. Sämtliche Abfragen nutzen vorbereitete Anweisungen (\texttt{prepare()}) mit Platzhaltern, sodass Benutzereingaben nie in \gls{sql}-Kommandos interpoliert werden.
+Eine \texttt{CHECK}-Bedingung auf \texttt{friend\_lists} erzwingt, dass die lexikographisch kleinere ID in der ersten Spalte steht, sodass jede Freundschaft nur einmal gespeichert wird. Die Funktion \texttt{orderedPair()} in \texttt{friendsStore.ts} sortiert jedes ID-Paar vor dem Zugriff in diese Reihenfolge (Listing~\ref{lst:pair}). Haben sich zwei Spieler gegenseitig eine Anfrage geschickt, löscht \texttt{handleFriendRequest()} beim Annehmen in einer Transaktion beide Richtungen und trägt die Freundschaft ein. Beim Beenden einer Freundschaft löscht \texttt{removeFriend()} in einer Transaktion zuerst die verknüpften Nachrichten in \texttt{messages} und danach den Eintrag in \texttt{friend\_lists}. Alle Abfragen nutzen vorbereitete Anweisungen mit Platzhaltern.
 
 \begin{lstlisting}[language=TypeScript, caption={Geordnetes Paar und Prüfung einer Freundschaft in \texttt{friendsStore.ts}}, label=lst:pair]
 function orderedPair(a: string, b: string): [string, string] {
@@ -281,7 +278,7 @@ export function areFriends(playerID: string, otherPlayerID: string): boolean {
 \section{Auslagerung in Worker Threads}
 \label{sec:worker}
 
-Sowohl das Hashen und Prüfen von Passwörtern mit bcrypt bei Kostenfaktor 10 (rund 70\,ms CPU-Zeit pro Aufruf) als auch die synchronen SQLite-Aufrufe über \texttt{better-sqlite3} würden im Haupt-Thread die Event Loop anhalten~\cite{NodeDontBlock}. Bei mehreren parallelen Logins könnten in dieser Zeit keine WebSocket-Nachrichten anderer Lobbys ausgeliefert werden. Das Backend lagert beide Aufgaben deshalb über die generische Klasse \texttt{WorkerPool} in \texttt{node:worker\_threads} aus~\cite{NodeWorkerThreads}, \cite[Kap.~4]{SpechtNode}.
+Die synchronen SQLite-Aufrufe über \texttt{better-sqlite3} und die Passwortberechnung mit bcrypt (Kostenfaktor 10, rund 70\,ms CPU-Zeit pro Aufruf) würden im Haupt-Thread die Event Loop anhalten~\cite{NodeDontBlock}. Während mehrerer paralleler Logins kämen sonst keine WebSocket-Nachrichten mehr durch. Das Backend lagert beide Aufgaben daher über die Klasse \texttt{WorkerPool} in \texttt{node:worker\_threads} aus~\cite{NodeWorkerThreads,SpechtNode}.
 
 \begin{figure}[ht]
 \centering
@@ -303,19 +300,21 @@ Sowohl das Hashen und Prüfen von Passwörtern mit bcrypt bei Kostenfaktor 10 (r
   \draw[->] (pool.north east) -- node[above, sloped, align=center, inner sep=2pt] {\texttt{postMessage}\\ \texttt{(\{id, method, args\})}} ([yshift=0.25cm]dbw.west);
   \draw[->, dashed] ([yshift=-0.25cm]dbw.west) -- node[below, sloped, inner sep=2pt] {\texttt{\{id, result | error\}}} ([yshift=0.18cm]pool.east);
   \draw[->] (pool.south east) -- node[below, sloped, align=center, inner sep=2pt] {\texttt{postMessage}\\ \texttt{(\{id, method, args\})}} ([yshift=-0.25cm]pww.west);
-  \draw[->, dashed] ([yshift=0.25cm]pww.west) -- node[above, sloped, inner sep=2pt] {\texttt{\{id, result | error\}}} ([yshift=-0.18cm]pool.east);
+  \draw[->, dashed] ([yshift=0.25cm]pww.west) -- node[above, sloped, align=center, inner sep=2pt] {\texttt{\{id, result | error\}}} ([yshift=-0.18cm]pool.east);
 \end{tikzpicture}}
 \caption{Auftragsverteilung über den typsicheren \texttt{WorkerPool} an Datenbank- und Passwort-Worker}
 \label{fig:workerpool}
 \end{figure}
 
-Abbildung~\ref{fig:workerpool} zeigt den Aufbau. Jeder Aufruf über \texttt{pool.call<T>(method, ...args)} legt einen Auftrag mit laufender ID und \texttt{resolve}/\texttt{reject}-Callbacks in einer Warteschlange ab und gibt ein \texttt{Promise<T>} an den Haupt-Thread zurück. Sobald ein Worker im Pool frei ist, sendet \texttt{WorkerPool} ein typisiertes \texttt{WorkerRequest}-Objekt per \texttt{postMessage()} an den Thread~\cite[Folie~94--99]{SpechtNode}. Im Worker ordnet \texttt{serveCalls()} den Methodennamen der jeweiligen Funktion zu und schickt das Ergebnis oder einen serialisierten Fehler (samt \texttt{err.name}, damit etwa \texttt{FriendRequestExistsError} Thread-übergreifend erkennbar bleibt) als \texttt{WorkerResponse} zurück. Stürzt ein Worker unerwartet ab, startet \texttt{WorkerPool} automatisch einen Ersatz-Worker.
+Abbildung~\ref{fig:workerpool} zeigt den Aufbau. Jeder Aufruf über \texttt{pool.call<T>(method, ...args)} reiht einen Auftrag mit laufender ID und Promise-Callbacks in eine Warteschlange ein. Sobald ein Worker frei ist, sendet \texttt{WorkerPool} ein typisiertes \texttt{WorkerRequest}-Objekt per \texttt{postMessage()} an den Thread~\cite{SpechtNode}. Im Worker ruft \texttt{serveCalls()} die passende Funktion auf und gibt das Ergebnis oder einen serialisierten Fehler samt \texttt{err.name} zurück, sodass Fehlerklassen wie \texttt{FriendRequestExistsError} oder \texttt{UsernameTakenError} auch über Thread-Grenzen hinweg unterscheidbar bleiben. Stürzt ein Worker ab, startet der Pool automatisch einen neuen.
 
-Für die Datenbank existiert genau ein Worker (\texttt{size = 1}), damit sämtliche SQLite-Transaktionen streng nacheinander ablaufen und keine Schreibkonflikte entstehen. Für \texttt{bcryptjs} hingegen skaliert \texttt{passwords.ts} die Poolgröße auf bis zu vier Worker abhängig von \texttt{os.availableParallelism() - 1}, sodass mehrere Anmeldungen oder Registrierungen parallel auf mehreren CPU-Kernen berechnet werden können. Um sowohl im kompilierten Betrieb (\texttt{dist/*.js}) als auch im Entwicklungsbetrieb unter \texttt{tsx} (\texttt{src/*.ts}) lauffähig zu sein, leiten die Fassaden die Dateiendung des Worker-Skripts dynamisch aus \texttt{import.meta.url} ab.
+Für die Datenbank läuft genau ein Worker (\texttt{size = 1}), damit alle SQLite-Transaktionen nacheinander ausgeführt werden. Für \texttt{bcryptjs} nutzt \texttt{passwords.ts} je nach verfügbarer Kernzahl zwischen einem und vier Threads, sodass mehrere Passwortprüfungen parallel laufen. Damit der Code sowohl kompiliert (\texttt{dist/*.js}) als auch unter \texttt{tsx} (\texttt{src/*.ts}) funktioniert, bestimmen die Fassaden die Dateiendung der Worker-Skripte dynamisch aus \texttt{import.meta.url}.
 
-\section{Verifikation durch automatisierte Integrationstests}
+\section{Verifikation durch automatisierte Tests}
 \label{sec:backend-tests}
 
-Um das Zusammenspiel von Express~5, WebSocket-Authentifizierung, Echtzeit-Verteilung, SQLite und Worker Threads reproduzierbar zu prüfen, existiert im Verzeichnis \texttt{server/tests/server.test.ts} eine automatisierte Testsuite auf Basis des integrierten Test-Runners \texttt{node:test}. Die Suite übersetzt das TypeScript-Projekt mit \texttt{tsc}, startet den kompilierten Server auf einem freien lokalen Port gegen eine temporäre SQLite-Datenbank und deckt neun Testfälle ab: Die Auslieferung des gebauten Frontends inklusive Express-5-Fallback-Route, die Validierung von Registrierung und Anmeldung inklusive Fehler-Middleware, die Refresh-Token-Rotation mit 30-Sekunden-Karenzzeit, Logout mit WebSocket-Code \texttt{4000} sowie die Erkennung wiederverwendeter Tokens außerhalb des Karenzfensters.
+Das Zusammenspiel von Express~5, WebSocket-Authentifizierung, Echtzeit-Verteilung, SQLite und Worker Threads prüft die Testsuite in \texttt{server/tests/server.test.ts} auf Basis von \texttt{node:test}. Sie umfasst 14 Tests: elf Integrations- und Prozesstests gegen den kompilierten Build (\texttt{dist/index.js}) mit temporärer SQLite-Datenbank und einem isolierten temporären Frontend-Verzeichnis über \texttt{CLIENT\_DIST\_DIR} (unabhängig von \texttt{client/dist/}), zwei Unit-Tests auf \texttt{src/}-Modulen sowie einen Entwicklungsstart-Test unter \texttt{tsx}.
 
-Auf Ebene der WebSockets überprüfen die Tests die Abweisung fremder \texttt{Origin}-Header (403) und ungültiger Cookies (401), das Beenden doppelter Anmeldungen mit Code \texttt{1008}, den gesamten Ablauf aus Lobby-Erstellung, Passwortprüfung, Einladungs-Bypass, Bereit-Status, einfacher Stopp-Tipp-Meldung, privatem Chat und Online-Status-Wechseln sowie einen Lasttest mit sechs parallelen Registrierungen während aktiver Lobby-Kommunikation. Ergänzend prüfen zwei gezielte Tests, dass \texttt{httpLogger()} keine Passwörter oder Cookies ausgibt und dass der Entwicklungsstart über \texttt{tsx} inklusive der TypeScript-Worker-Threads fehlerfrei funktioniert. Alle neun Tests laufen gegen den aktuellen Build ohne Fehler durch.
+Die Tests decken im Einzelnen ab: die Auslieferung statischer Dateien und der Express-5-Fallback-Route \texttt{/\{*splat\}}, Registrierung und Anmeldung inklusive \texttt{UsernameTakenError} ohne Weitergabe von SQLite-Details sowie Ablehnung von Leerzeichen-Eingaben, die Refresh-Token-Rotation mit 30-Sekunden-Karenzzeit, Logout mit Code \texttt{4000} und die Wiederverwendungserkennung auf Datenbankebene. Auf WebSocket-Ebene prüfen sie die Zurückweisung fremder \texttt{Origin}-Header (403) und ungültiger Cookies (401), die Ablehnung von \gls{json}-Arrays, den Abbruch doppelter Logins mit Code \texttt{1008}, den gesamten Ablauf aus Lobby, Chat, Tipp-Deduplizierung, Freunden, Einladungen und privatem Chat sowie die Berechtigungs- und Konsistenzprüfungen (Verbot von Selbsteinladungen und Fremdzugriffen, Erhalt der alten Lobby bei fehlgeschlagenem Beitritt, sofortiges Löschen der Tipp-Anzeige beim Trennen sowie Aufräumen wechselseitiger Freundschaftsanfragen).
+
+Weitere Tests prüfen das sofortige Beenden beim Start ohne \texttt{JWT\_SECRET}, das Schließen aktiver WebSocket-Clients mit Code \texttt{1001} beim Herunterfahren per \texttt{SIGTERM}, die log-freie Ausgabe von \texttt{httpLogger()} für Passwörter und Cookies sowie den Bootvorgang unter \texttt{tsx} mit TypeScript-Workern. Ein Parallelitätstest startet sechs gleichzeitige Registrierungen und misst währenddessen die Round-Trip-Latenz einer \texttt{create\_lobby}-Nachricht über WebSocket (mit Schwelle unter 250\,ms), um zu belegen, dass die Event Loop unter bcrypt-Last nicht blockiert. Alle 14 Tests laufen gegen den aktuellen Stand fehlerfrei durch.

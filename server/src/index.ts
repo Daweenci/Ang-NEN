@@ -10,13 +10,17 @@ import { closePasswordWorkers } from './passwords.ts';
 import { authRouter } from './auth.ts';
 import { attachWebSocketServer } from './websocket.ts';
 import { httpLogger } from './middleware/logger.ts';
+import { assertJwtSecret } from './jwt.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // server/.env (never committed, see .env.example)
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
+assertJwtSecret();
 
-const CLIENT_DIST = path.resolve(__dirname, '../../client/dist');
+const CLIENT_DIST = process.env.CLIENT_DIST_DIR
+  ? path.resolve(process.env.CLIENT_DIST_DIR)
+  : path.resolve(__dirname, '../../client/dist');
 
 // Starts the database worker (workers/dbWorker) and waits until the schema is loaded
 await initDatabase();
@@ -69,16 +73,34 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 const server = new Server(app);
-attachWebSocketServer(server);
+const wss = attachWebSocketServer(server);
 
 const port = Number(process.env.PORT) || 4000;
 server.listen(port, () => {
   console.log(`Server started on :${port}`);
 });
 
+let shuttingDown = false;
 async function shutdown(): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log('Shutting down ...');
+
+  for (const client of wss.clients) {
+    client.close(1001, 'Server shutting down');
+  }
+  wss.close();
+
+  const forceTimer = setTimeout(() => {
+    for (const client of wss.clients) {
+      client.terminate();
+    }
+    server.closeAllConnections?.();
+  }, 500);
+  forceTimer.unref();
+
   await new Promise<void>((resolve) => server.close(() => resolve()));
+  clearTimeout(forceTimer);
   await Promise.allSettled([closeDatabase(), closePasswordWorkers()]);
   process.exit(0);
 }

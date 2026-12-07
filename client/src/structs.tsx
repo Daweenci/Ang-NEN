@@ -14,7 +14,6 @@ export type yourLobby = {
   name: string;
   maxPlayers: number;
   isPrivate: boolean;
-  password: string;
   players: Player[];
   gameStart: PlayersStarted[];
 };
@@ -79,8 +78,6 @@ export const MessageTypes = {
   RequestAcceptFriendRequest: "accept_friend_request",
   RequestInviteToLobby: "invite_to_lobby",
   RequestDeclineInvite: "decline_invite",
-  RequestAddBotToLobby: "add_bot_to_lobby",
-  RequestRemoveBotFromLobby: "remove_bot_from_lobby",
   RequestStartedTyping: "started_typing",
   RequestSendLobbyChatMessage: "send_lobby_chat_message",
   RequestSendPrivateMessage: "send_private_message",
@@ -121,7 +118,6 @@ export const Page = {
   Auth: "auth",
   MainMenu: "main_menu",
   InLobby: "in_lobby",
-  LobbyScreen: "lobby_screen",
 } as const;
 
 export type PageType = typeof Page[keyof typeof Page];

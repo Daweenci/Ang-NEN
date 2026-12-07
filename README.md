@@ -63,7 +63,7 @@ npm run build
 npm start
 ```
 
-Tests (kompiliert Backend-TypeScript und führt die Testsuite in `server/tests/` aus):
+Tests (kompiliert Backend-TypeScript und führt die Testsuite in `server/tests/` eigenständig ohne vorherigen Client-Build aus):
 
 ```bash
 npm test

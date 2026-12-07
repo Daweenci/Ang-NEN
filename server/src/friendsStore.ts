@@ -56,32 +56,41 @@ export function getPendingFriendRequests(playerID: string): PendingFriendRequest
 
 export function handleFriendRequest(senderID: string, receiverID: string, acceptRequest: boolean): void {
   const db = getDB();
-  const result = db
-    .prepare(`DELETE FROM friend_requests WHERE sender_id = ? AND receiver_id = ? AND status = 'pending'`)
-    .run(senderID, receiverID);
+  const processRequest = db.transaction(() => {
+    const result = db
+      .prepare(`DELETE FROM friend_requests WHERE sender_id = ? AND receiver_id = ? AND status = 'pending'`)
+      .run(senderID, receiverID);
 
-  if (result.changes === 0) {
-    throw new Error('friend request not found');
-  }
+    if (result.changes === 0) {
+      throw new Error('friend request not found');
+    }
 
-  if (!acceptRequest) {
-    return;
-  }
-
-  const [firstID, secondID] = orderedPair(senderID, receiverID);
-  try {
-    db.prepare('INSERT INTO friend_lists (first_player_id, second_player_id) VALUES (?, ?)').run(
-      firstID,
-      secondID
-    );
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (message.includes('UNIQUE constraint failed')) {
+    if (!acceptRequest) {
       return;
     }
-    console.log(`Error creating friendship: ${message}`);
-    throw err;
-  }
+
+    // If both players sent requests to each other, clear the reverse request too
+    db.prepare(`DELETE FROM friend_requests WHERE sender_id = ? AND receiver_id = ? AND status = 'pending'`).run(
+      receiverID,
+      senderID
+    );
+
+    const [firstID, secondID] = orderedPair(senderID, receiverID);
+    try {
+      db.prepare('INSERT INTO friend_lists (first_player_id, second_player_id) VALUES (?, ?)').run(
+        firstID,
+        secondID
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes('UNIQUE constraint failed')) {
+        return;
+      }
+      console.log(`Error creating friendship: ${message}`);
+      throw err;
+    }
+  });
+  processRequest();
 }
 
 export function getFriendsList(playerID: string): FriendEntry[] {

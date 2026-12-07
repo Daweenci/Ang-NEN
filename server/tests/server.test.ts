@@ -231,6 +231,7 @@ describe('Web Lobby Backend (TypeScript + Express 5 + ws + SQLite)', () => {
   let baseUrl = '';
   let wsUrl = '';
   let dbPath = '';
+  let spaDir = '';
   let serverChild: ChildProcess | undefined;
 
   before(async () => {
@@ -238,10 +239,14 @@ describe('Web Lobby Backend (TypeScript + Express 5 + ws + SQLite)', () => {
     baseUrl = `http://localhost:${port}`;
     wsUrl = `ws://localhost:${port}/ws`;
     dbPath = path.join(os.tmpdir(), `ang-nen-test-${process.pid}-${Date.now()}.db`);
+    spaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ang-nen-spa-'));
+    fs.writeFileSync(path.join(spaDir, 'index.html'), '<!doctype html><html><body>SPA</body></html>');
+    fs.writeFileSync(path.join(spaDir, 'app.js'), 'console.log("ok");');
 
     const started = await startServerProcess('node', ['dist/index.js'], {
       PORT: String(port),
       DB_PATH: dbPath,
+      CLIENT_DIST_DIR: spaDir,
       JWT_SECRET: 'test-secret-for-ang-nen-seminar-paper-2026',
       ALLOWED_ORIGINS: baseUrl,
       ACCESS_TOKEN_TTL_SECONDS: '900',
@@ -258,6 +263,9 @@ describe('Web Lobby Backend (TypeScript + Express 5 + ws + SQLite)', () => {
       } catch {
         // ignore missing temp files
       }
+    }
+    if (spaDir) {
+      fs.rmSync(spaDir, { recursive: true, force: true });
     }
   });
 
@@ -293,6 +301,10 @@ describe('Web Lobby Backend (TypeScript + Express 5 + ws + SQLite)', () => {
     assert.equal(rootRes.status, 200);
     const rootHtml = await rootRes.text();
     assert.match(rootHtml, /<!doctype html>/i);
+
+    const assetRes = await fetch(`${baseUrl}/app.js`);
+    assert.equal(assetRes.status, 200);
+    assert.match(await assetRes.text(), /console\.log\("ok"\)/);
 
     const spaRes = await fetch(`${baseUrl}/unknown/client/route`);
     assert.equal(spaRes.status, 200);
@@ -498,7 +510,7 @@ describe('Web Lobby Backend (TypeScript + Express 5 + ws + SQLite)', () => {
       (m) => m.type === 'player_typing' && m.isTyping === true,
       'typing start'
     );
-    assert.equal(typingStart.playerID, selimId ? daveId : daveId);
+    assert.equal(typingStart.playerID, daveId);
 
     wsDave.send({ type: 'send_lobby_chat_message', lobbyID: lobbyId, content: 'Hallo Selim!' });
     wsDave.send({ type: 'started_typing', lobbyID: lobbyId, isTyping: false });
@@ -577,6 +589,9 @@ describe('Web Lobby Backend (TypeScript + Express 5 + ws + SQLite)', () => {
       registerUser(`concurrent_${i}`, 'pw123456')
     );
 
+    // Let bcrypt workers begin hashing, then measure WS round-trip latency
+    await new Promise((r) => setTimeout(r, 20));
+    const startMs = performance.now();
     wsProbe.send({
       type: 'create_lobby',
       lobbyName: 'ParallelCheck',
@@ -586,9 +601,294 @@ describe('Web Lobby Backend (TypeScript + Express 5 + ws + SQLite)', () => {
     });
 
     const created = await wsProbe.waitFor('lobby_created');
+    const wsLatencyMs = performance.now() - startMs;
     assert.equal((created.lobby as { name: string }).name, 'ParallelCheck');
+    assert.ok(wsLatencyMs < 250, `Expected WS round-trip < 250ms during bcrypt load, got ${wsLatencyMs.toFixed(1)}ms`);
+
     await Promise.all(regPromises);
     wsProbe.close();
+  });
+
+  it('rejects self-invites, non-friend invites, and non-member lobby actions', async () => {
+    const uA = await registerUser('authz_a');
+    const uB = await registerUser('authz_b');
+    const wsA = await TestWsClient.connect(wsUrl, uA.session, baseUrl);
+    const wsB = await TestWsClient.connect(wsUrl, uB.session, baseUrl);
+    await wsA.waitFor('welcome');
+    const wB = await wsB.waitFor('welcome');
+    const idB = (wB.player as { id: string }).id;
+
+    wsA.send({
+      type: 'create_lobby',
+      lobbyName: 'SecretLobby',
+      maxPlayers: 4,
+      isPrivate: true,
+      password: 'topsecret',
+    });
+    const created = await wsA.waitFor('lobby_created');
+    const lobbyID = (created.lobby as { id: string }).id;
+
+    // Non-member cannot invite themselves or join without password
+    wsB.send({ type: 'invite_to_lobby', lobbyID, friendID: idB });
+    const invSelf = await wsB.waitFor('invite_sent');
+    assert.equal(invSelf.success, false);
+
+    wsB.send({ type: 'join_lobby', lobbyID, password: '' });
+    const joinDenied = await wsB.waitFor('join_lobby_failed');
+    assert.equal(joinDenied.message, 'Incorrect password');
+
+    // Member cannot invite a non-friend
+    wsA.send({ type: 'invite_to_lobby', lobbyID, friendID: idB });
+    const invNonFriend = await wsA.waitFor('invite_sent');
+    assert.equal(invNonFriend.success, false);
+
+    // Non-member cannot toggle ready, leave, or emit typing in someone else's lobby
+    wsA.drain();
+    wsB.send({ type: 'start_game', lobbyID });
+    const errStart = await wsB.waitFor('error');
+    assert.equal(errStart.error, 'You are not in this lobby');
+
+    wsB.send({ type: 'cancel_game', lobbyID });
+    const errCancel = await wsB.waitFor('error');
+    assert.equal(errCancel.error, 'You are not in this lobby');
+
+    wsB.send({ type: 'leave_lobby', lobbyID });
+    const errLeave = await wsB.waitFor('error');
+    assert.equal(errLeave.error, 'You are not in this lobby');
+
+    wsB.send({ type: 'started_typing', lobbyID, isTyping: true });
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(wsA.drain('player_typing').length, 0);
+    assert.equal(wsA.drain('lobby_updated').length, 0);
+
+    wsA.close();
+    wsB.close();
+  });
+
+  it('keeps lobby state consistent on failed joins, lobby creation, and invalid inputs', async () => {
+    const uA = await registerUser('state_a');
+    const uB = await registerUser('state_b');
+    const wsA = await TestWsClient.connect(wsUrl, uA.session, baseUrl);
+    const wsB = await TestWsClient.connect(wsUrl, uB.session, baseUrl);
+    const wA = await wsA.waitFor('welcome');
+    const idA = (wA.player as { id: string }).id;
+    await wsB.waitFor('welcome');
+
+    // Invalid create_lobby payloads rejected
+    wsA.send({ type: 'create_lobby', lobbyName: '   ', maxPlayers: 2, isPrivate: false, password: '' });
+    assert.equal((await wsA.waitFor('error')).error, 'Invalid lobby name');
+    wsA.send({ type: 'create_lobby', lobbyName: 'BadCount', maxPlayers: 0, isPrivate: false, password: '' });
+    assert.equal((await wsA.waitFor('error')).error, 'Invalid max players');
+    wsA.send({ type: 'create_lobby', lobbyName: 'BadCount5', maxPlayers: 5, isPrivate: false, password: '' });
+    assert.equal((await wsA.waitFor('error')).error, 'Invalid max players');
+    wsA.send({ type: 'create_lobby', lobbyName: 'NoPw', maxPlayers: 2, isPrivate: true, password: '   ' });
+    assert.equal((await wsA.waitFor('error')).error, 'Private lobby requires a password');
+
+    // A creates PrivateTarget, B creates StayHere
+    wsA.send({ type: 'create_lobby', lobbyName: 'PrivateTarget', maxPlayers: 2, isPrivate: true, password: 'pw' });
+    const targetId = ((await wsA.waitFor('lobby_created')).lobby as { id: string }).id;
+    wsB.send({ type: 'create_lobby', lobbyName: 'StayHere', maxPlayers: 2, isPrivate: false, password: '' });
+    const stayId = ((await wsB.waitFor('lobby_created')).lobby as { id: string }).id;
+
+    // B attempts to join PrivateTarget with wrong password -> rejected AND StayHere preserved
+    wsA.drain();
+    wsB.send({ type: 'join_lobby', lobbyID: targetId, password: 'wrong' });
+    assert.equal((await wsB.waitFor('join_lobby_failed')).message, 'Incorrect password');
+
+    // B sends chat message in StayHere to prove B is still a member of StayHere
+    wsB.send({ type: 'send_lobby_chat_message', lobbyID: stayId, content: 'Still here' });
+    const stayChat = await wsB.waitFor('lobby_chat_message');
+    assert.equal(stayChat.lobbyID, stayId);
+
+    // Invalid lobby chat messages rejected
+    wsB.send({ type: 'send_lobby_chat_message', lobbyID: stayId, content: '   ' });
+    assert.equal((await wsB.waitFor('error')).error, 'Invalid message');
+    wsB.send({ type: 'send_lobby_chat_message', lobbyID: stayId, content: 'x'.repeat(2001) });
+    assert.equal((await wsB.waitFor('error')).error, 'Invalid message');
+
+    // Joining non-existent lobby returns join_lobby_failed
+    wsB.send({ type: 'join_lobby', lobbyID: 'missing-lobby-id', password: '' });
+    assert.equal((await wsB.waitFor('join_lobby_failed')).message, 'Lobby not found');
+
+    // Creating a second lobby automatically removes A from PrivateTarget (player only in one lobby)
+    wsB.drain('lobby_list');
+    wsA.send({ type: 'create_lobby', lobbyName: 'SecondLobby', maxPlayers: 2, isPrivate: false, password: '' });
+    const secondId = ((await wsA.waitFor('lobby_created')).lobby as { id: string }).id;
+    const latestList = await wsB.waitForMatch(
+      (m) => m.type === 'lobby_list' && (m.lobbies as Array<{ id: string }>).some((l) => l.id === secondId),
+      'lobby_list containing SecondLobby'
+    );
+    const aLobbies = (latestList.lobbies as Array<{ id: string; players: Array<{ id: string }> }>).filter((l) =>
+      l.players.some((p) => p.id === idA)
+    );
+    assert.equal(aLobbies.length, 1);
+    assert.equal(aLobbies[0].id, secondId);
+
+    wsA.close();
+    wsB.close();
+  });
+
+  it('clears lobby typing indicator immediately when a typing player disconnects', async () => {
+    const uA = await registerUser('type_a');
+    const uB = await registerUser('type_b');
+    const wsA = await TestWsClient.connect(wsUrl, uA.session, baseUrl);
+    const wsB = await TestWsClient.connect(wsUrl, uB.session, baseUrl);
+    await wsA.waitFor('welcome');
+    const wB = await wsB.waitFor('welcome');
+    const idB = (wB.player as { id: string }).id;
+
+    wsA.send({ type: 'create_lobby', lobbyName: 'TypingClean', maxPlayers: 2, isPrivate: false, password: '' });
+    const lobbyID = ((await wsA.waitFor('lobby_created')).lobby as { id: string }).id;
+    wsB.send({ type: 'join_lobby', lobbyID, password: '' });
+    await wsB.waitFor('join_lobby_successful');
+
+    wsA.drain();
+    wsB.send({ type: 'started_typing', lobbyID, isTyping: true });
+    await wsA.waitForMatch((m) => m.type === 'player_typing' && m.isTyping === true, 'typing true');
+
+    const closeStartMs = performance.now();
+    wsB.close();
+    const typingFalse = await wsA.waitForMatch(
+      (m) => m.type === 'player_typing' && m.playerID === idB && m.isTyping === false,
+      'typing false on disconnect',
+      1000
+    );
+    const elapsedMs = performance.now() - closeStartMs;
+    assert.equal(typingFalse.isTyping, false);
+    assert.ok(elapsedMs < 1000, `Expected immediate typing cleanup < 1000ms, got ${elapsedMs.toFixed(1)}ms`);
+
+    wsA.close();
+  });
+
+  it('clears mutual friend requests on accept, sanitizes auth errors, and rejects JSON arrays', async () => {
+    const uA = await registerUser('mutual_a');
+    const uB = await registerUser('mutual_b');
+    const wsA = await TestWsClient.connect(wsUrl, uA.session, baseUrl);
+    const wsB = await TestWsClient.connect(wsUrl, uB.session, baseUrl);
+    const wA = await wsA.waitFor('welcome');
+    const idA = (wA.player as { id: string }).id;
+    await wsB.waitFor('welcome');
+
+    // Mutual friend requests
+    wsA.send({ type: 'add_friend', friendName: 'mutual_b' });
+    await wsA.waitFor('friend_request_sent');
+    await wsB.waitFor('friend_request_received');
+
+    wsB.send({ type: 'add_friend', friendName: 'mutual_a' });
+    await wsB.waitFor('friend_request_sent');
+    await wsA.waitFor('friend_request_received');
+
+    wsA.drain();
+    wsB.send({ type: 'accept_friend_request', friendID: idA, acceptRequest: true });
+    const pendingA = await wsA.waitFor('pending_friend_requests');
+    assert.deepEqual(pendingA.pendingFriendRequests, []);
+    await wsA.waitFor('friend_request_accepted');
+    const pendingB = await wsB.waitFor('pending_friend_requests');
+    assert.deepEqual(pendingB.pendingFriendRequests, []);
+
+    // Duplicate registration must not leak raw SQLite errors
+    const dupRes = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'mutual_a', password: 'other' }),
+    });
+    assert.equal(dupRes.status, 400);
+    const dupBody = (await dupRes.json()) as { message: string };
+    assert.equal(dupBody.message, 'Username already taken');
+    assert.equal(/SQLITE|UNIQUE/i.test(dupBody.message), false);
+
+    // Whitespace-only credentials rejected
+    const wsCreds = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: '   ', password: '   ' }),
+    });
+    assert.equal(wsCreds.status, 400);
+
+    // JSON array over WS rejected as invalid format
+    wsA.ws.send('[]');
+    const arrErr = await wsA.waitFor('error');
+    assert.equal(arrErr.error, 'Invalid message format');
+
+    wsA.close();
+    wsB.close();
+  });
+
+  it('fails fast without JWT_SECRET and shuts down cleanly with open WebSockets', async () => {
+    const emptySecretDb = path.join(os.tmpdir(), `ang-nen-nosecret-${process.pid}-${Date.now()}.db`);
+    const missingSecretExit = await new Promise<{ code: number | null; output: string }>((resolve, reject) => {
+      const chunks: string[] = [];
+      const child = spawn('node', ['dist/index.js'], {
+        cwd: SERVER_DIR,
+        env: { ...process.env, PORT: '0', DB_PATH: emptySecretDb, JWT_SECRET: '', NODE_ENV: 'test' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      const timer = setTimeout(() => {
+        child.kill('SIGKILL');
+        reject(new Error('Server without JWT_SECRET did not fail fast'));
+      }, 4000);
+      child.stdout?.on('data', (d) => chunks.push(d.toString()));
+      child.stderr?.on('data', (d) => chunks.push(d.toString()));
+      child.on('exit', (code) => {
+        clearTimeout(timer);
+        resolve({ code, output: chunks.join('') });
+      });
+    });
+    assert.notEqual(missingSecretExit.code, 0);
+    assert.match(missingSecretExit.output, /JWT_SECRET is not set/);
+
+    // Dedicated server instance for SIGTERM shutdown test with active WS connection
+    const sdPort = await getFreePort();
+    const sdBase = `http://localhost:${sdPort}`;
+    const sdWsUrl = `ws://localhost:${sdPort}/ws`;
+    const sdDb = path.join(os.tmpdir(), `ang-nen-shutdown-${process.pid}-${Date.now()}.db`);
+    let sdChild: ChildProcess | undefined;
+    try {
+      const started = await startServerProcess('node', ['dist/index.js'], {
+        PORT: String(sdPort),
+        DB_PATH: sdDb,
+        JWT_SECRET: 'shutdown-test-secret-2026',
+        ALLOWED_ORIGINS: sdBase,
+        NODE_ENV: 'test',
+      });
+      sdChild = started.child;
+
+      const regRes = await fetch(`${sdBase}/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'shutdown_u', password: 'pw123' }),
+      });
+      assert.equal(regRes.status, 201);
+      const cookies = extractCookies(regRes.headers.getSetCookie());
+      const ws = await TestWsClient.connect(sdWsUrl, cookies.session.value, sdBase);
+      await ws.waitFor('welcome');
+
+      const closePromise = ws.waitForClose(2000);
+      const sigStart = performance.now();
+      const exitCode = await new Promise<number | null>((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('Server SIGTERM shutdown hung > 1500ms')), 1500);
+        sdChild!.once('exit', (code) => {
+          clearTimeout(t);
+          resolve(code);
+        });
+        sdChild!.kill('SIGTERM');
+      });
+      const shutdownMs = performance.now() - sigStart;
+      const closeInfo = await closePromise;
+      assert.equal(closeInfo.code, 1001);
+      assert.equal(exitCode, 0);
+      assert.ok(shutdownMs < 1500);
+    } finally {
+      await stopServerProcess(sdChild);
+      for (const suffix of ['', '-wal', '-shm']) {
+        try {
+          fs.unlinkSync(`${sdDb}${suffix}`);
+          fs.unlinkSync(`${emptySecretDb}${suffix}`);
+        } catch {
+          // ignore
+        }
+      }
+    }
   });
 
   it('detects refresh token reuse outside grace window and revokes the token family', async () => {

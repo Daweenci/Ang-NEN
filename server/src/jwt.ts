@@ -15,6 +15,10 @@ function getSecret(): string {
   return secret;
 }
 
+export function assertJwtSecret(): void {
+  getSecret();
+}
+
 // sessionID is the refresh token family, so a connection knows which login it belongs to
 export function generateJWT(playerID: string, sessionID: string): string {
   return jwt.sign({ playerID, sessionID }, getSecret(), {

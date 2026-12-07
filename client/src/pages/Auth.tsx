@@ -55,9 +55,9 @@ export function Auth({ connectWebSocket }: AuthProps) {
 
       connectWebSocket();
       toast('Registration successful');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Registration error:', error);
-      toast(error.message);
+      toast(error instanceof Error ? error.message : 'Registration failed');
     }
   }
 
@@ -80,9 +80,9 @@ export function Auth({ connectWebSocket }: AuthProps) {
 
       connectWebSocket();
       toast('Login successful');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Login error:', error);
-      toast(error.message);
+      toast(error instanceof Error ? error.message : 'Login failed');
     }
   }
 
@@ -122,7 +122,7 @@ export function Auth({ connectWebSocket }: AuthProps) {
           </h1>
         </div>
 
-        <div className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {/* Name Field */}
           <div>
             <Input
@@ -159,13 +159,13 @@ export function Auth({ connectWebSocket }: AuthProps) {
           )}
 
           {/* Submit Button */}
-          <Button 
-            onClick={handleSubmit}
+          <Button
+            type="submit"
             className="w-full bg-red-500 hover:bg-red-600 text-white py-3 rounded-lg font-medium text-lg"
           >
             {activeTab === 'login' ? 'LOG IN' : 'REGISTER'}
           </Button>
-        </div>
+        </form>
       </div>
     </div>
   );

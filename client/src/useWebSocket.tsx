@@ -148,6 +148,7 @@ export function useWebSocket() {
             );
 
             leftPlayers.forEach((p) => {
+              store.removeTypingPlayer(p.id);
               toast(`${p.name} left the lobby`);
             });
 
@@ -297,16 +298,13 @@ export function useWebSocket() {
           }
           break;
         
-        case MessageTypes.ResponseFriendRemoved:
-          var friendName = '';
-          useStore.getState().friendsList.forEach((f) => {
-            if (f.id === data.friendID) {
-              friendName = f.name;
-            }
-          });
+        case MessageTypes.ResponseFriendRemoved: {
+          const friendName =
+            useStore.getState().friendsList.find((f) => f.id === data.friendID)?.name ?? '';
           useStore.getState().removeFriend(data.friendID);
           toast(`Removed ${friendName} from friends list`);
           break;
+        }
 
         case MessageTypes.ResponsePrivateMessages:
           useStore.getState().setPrivateHistory(data.friendID, data.messages);
@@ -366,7 +364,7 @@ export function useWebSocket() {
     };
   };
 
-  const sendMessage = (msg: any) => {
+  const sendMessage = (msg: Record<string, unknown>) => {
     if (ws.current && ws.current.readyState === WebSocket.OPEN) {
       ws.current.send(JSON.stringify(msg));
     } else {
@@ -456,7 +454,7 @@ export function useWebSocket() {
         ws.current = null;
       }
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
     connect,
