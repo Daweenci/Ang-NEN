@@ -9,7 +9,7 @@ Abbildung~\ref{fig:architektur} zeigt den Aufbau des Systems. Es besteht aus zwe
 
 Der Client ist eine \gls{spa}, die mit Vite und TypeScript gebaut wird. Er gliedert sich in drei Schichten. Die Seiten-Komponenten bilden die Oberfläche. Der Zustand-Store hält alle Daten, die die Oberfläche anzeigt. Der Hook \texttt{useWebSocket} verwaltet die Verbindung zum Server, übersetzt Nutzeraktionen in Nachrichten und schreibt eingehende Nachrichten in den Store.
 
-Im Server-Prozess laufen Express und der WebSocket-Server der Bibliothek \texttt{ws} auf demselben \gls{http}-Server (Port~4000). Express beantwortet die \gls{rest}-Anfragen zur Registrierung, Anmeldung, Erneuerung der Sitzung und Abmeldung und setzt dabei die Session-Cookies. Der WebSocket-Server nimmt Verbindungen auf dem Pfad \texttt{/ws} an, sofern der Handshake ein gültiges Access-Token enthält, und leitet eingehende Nachrichten an Handler weiter. Die Handler lesen und verändern den Zustand im Speicher (Lobbys, verbundene Spieler, Einladungen) und greifen über das Modul \texttt{database.js} auf die SQLite-Datenbank zu. Anschließend verteilen sie das Ergebnis an die betroffenen Clients. Datenbankzugriffe und das Hashen von Passwörtern laufen in Worker Threads (Abschnitt~\ref{sec:worker}).
+Im Server-Prozess laufen Express und der WebSocket-Server der Bibliothek \texttt{ws} auf demselben \gls{http}-Server (Port~4000). Express beantwortet die \gls{rest}-Anfragen zur Registrierung, Anmeldung, Erneuerung der Sitzung und Abmeldung und setzt dabei die Session-Cookies. Der WebSocket-Server nimmt Verbindungen auf dem Pfad \texttt{/ws} an, sofern der Handshake ein gültiges Access-Token enthält, und leitet eingehende Nachrichten an Handler weiter. Die Handler lesen und verändern den Zustand im Speicher (Lobbys, verbundene Spieler, Einladungen) und greifen über das Modul \texttt{database.ts} auf die SQLite-Datenbank zu. Anschließend verteilen sie das Ergebnis an die betroffenen Clients. Datenbankzugriffe und das Hashen von Passwörtern laufen in Worker Threads (Abschnitt~\ref{sec:worker}).
 
 
 Der Aufbau entspricht der klassischen Vierschichtenarchitektur für Webanwendungen~\cite[Folie~4]{SpechtNode}: Die React-Komponenten bilden die Visualisierung, Store und Hook im Browser sowie die \gls{rest}- und WebSocket-Schnittstellen des Servers die Präsentation, die Handler mit dem Zustand im Speicher die Anwendungslogik und die SQLite-Datenbank die Datenhaltung.
@@ -93,7 +93,7 @@ Bei allen übrigen Funktionen muss eine Änderung sofort bei anderen Nutzern ank
 \section{Nachrichtenprotokoll}
 \label{sec:protokoll}
 
-Alle Nachrichten über die WebSocket-Verbindung sind \gls{json}-Objekte mit einem Feld \texttt{type}, das die Art der Nachricht angibt. Die übrigen Felder hängen vom Typ ab. Die Typen sind auf beiden Seiten als Konstanten definiert: im Server in \texttt{messageTypes.js}, im Client in \texttt{structs.tsx}. Die Konstanten für Nachrichten vom Client an den Server beginnen mit \texttt{Request}, die für Nachrichten vom Server an den Client mit \texttt{Response}. Listing~\ref{lst:protokoll-bsp} zeigt eine Anfrage zum Betreten einer Lobby und die daraufhin verschickten Nachrichten.
+Alle Nachrichten über die WebSocket-Verbindung sind \gls{json}-Objekte mit einem Feld \texttt{type}, das die Art der Nachricht angibt. Die übrigen Felder hängen vom Typ ab. Die Typen sind auf beiden Seiten als Konstanten definiert: im Server in \texttt{messageTypes.ts}, im Client in \texttt{structs.tsx}. Die Konstanten für Nachrichten vom Client an den Server beginnen mit \texttt{Request}, die für Nachrichten vom Server an den Client mit \texttt{Response}. Listing~\ref{lst:protokoll-bsp} zeigt eine Anfrage zum Betreten einer Lobby und die daraufhin verschickten Nachrichten.
 
 \begin{lstlisting}[language=JavaScript, caption={Beispiel: Betreten einer Lobby (IDs gekürzt)}, label=lst:protokoll-bsp, numbers=none]
 // Client -> Server
@@ -126,7 +126,7 @@ Sobald die Verbindung aufgebaut ist, sendet der Server von sich aus eine Nachric
 \paragraph{Access- und Refresh-Token.} Ein einzelnes, lange gültiges Token hätte zwei Nachteile: Wird es gestohlen, ist es lange nutzbar, und der Server kann es nicht widerrufen, da er über ein \gls{jwt} nichts speichert. Ein sehr kurz gültiges Token allein würde dagegen bedeuten, dass sich Nutzer nach jedem Neuladen der Seite erneut anmelden müssen. Das übliche Vorgehen kombiniert deshalb zwei Tokens~\cite[Abschn.~1.5]{RFC6749}, \cite[Abschn.~4.14]{RFC9700}.
 
 \begin{itemize}
-  \item Das \textbf{Access-Token} ist ein \gls{jwt} mit der Spieler-ID und der ID der Sitzung. Es ist 15 Minuten gültig und wird beim WebSocket-Handshake geprüft. Für die Prüfung genügt die Signatur, eine Datenbankabfrage ist nicht nötig.
+  \item Das \textbf{Access-Token} ist ein \gls{jwt} mit der Spieler-ID und der ID der Sitzung. Es ist 15 Minuten gültig und wird beim WebSocket-Handshake geprüft. Ob das Token gültig ist, ergibt sich allein aus Signatur und Ablaufzeit. Eine gespeicherte Sitzung muss der Server dafür nicht nachschlagen. Aus der Datenbank lädt er beim Handshake nur den Spieler selbst.
   \item Das \textbf{Refresh-Token} ist eine zufällige Zeichenkette ohne eigene Bedeutung. Es ist 14 Tage gültig und dient nur dazu, ein neues Access-Token zu erhalten. Der Server speichert es als SHA-256-Hash in der Datenbank. Dadurch kann er es jederzeit sperren. Wer die Datenbank liest, erhält keine verwendbaren Tokens.
 \end{itemize}
 
@@ -180,12 +180,13 @@ Abbildung~\ref{fig:devtools-headers} zeigt den Handshake im laufenden System: De
 \section{Datenhaltung}
 \label{sec:daten}
 
-Das System unterscheidet zwischen kurzlebigen und dauerhaften Daten. Kurzlebige Daten existieren nur, solange der Server läuft, und liegen in drei \texttt{Map}-Objekten im Speicher (Modul \texttt{state.js}):
+Das System unterscheidet zwischen kurzlebigen und dauerhaften Daten. Kurzlebige Daten existieren nur, solange der Server läuft, und liegen in vier \texttt{Map}-Objekten im Speicher (Modul \texttt{state.ts}):
 
 \begin{itemize}
   \item \texttt{lobbies}: alle offenen Lobbys mit Spielern, Bereit-Status, Passwort und Chatverlauf,
   \item \texttt{activePlayers}: alle verbundenen Spieler mit ihrer WebSocket-Verbindung,
-  \item \texttt{pendingInvites}: offene Lobby-Einladungen je Spieler.
+  \item \texttt{pendingInvites}: offene Lobby-Einladungen je Spieler,
+  \item \texttt{typingTimers}: die laufenden Timer der Tipp-Anzeige je Spieler.
 \end{itemize}
 
 Diese Daten beziehen sich auf aktuell verbundene Spieler und verlieren ihre Bedeutung, sobald die Verbindungen enden. Eine Lobby ohne Spieler wird gelöscht.

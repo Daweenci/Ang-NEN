@@ -29,7 +29,7 @@ Den Bereit-Status setzt ein Spieler über die Schaltfläche \enquote{Start Game}
 
 Das System benachrichtigt einen Spieler in vier Fällen sofort: bei einer neuen Freundschaftsanfrage, einer Einladung in eine Lobby, einer Änderung des Online-Status eines Freundes und einer neuen privaten Nachricht.
 
-\paragraph{Freundschaftsanfragen.} Abbildung~\ref{fig:seq-freund} zeigt den Ablauf. Der Server speichert die Anfrage in der Datenbank und bestätigt sie dem Absender. Ist der Empfänger online, erhält er sofort \texttt{friend\_request\_received}. Der Client fügt die Anfrage dem Store hinzu und zeigt einen Toast mit den Schaltflächen \enquote{Accept} und \enquote{Decline}. Der Toast verschwindet nach vier Sekunden. Die Anfrage bleibt aber im Profilmenü erhalten und kann dort weiterhin angenommen oder abgelehnt werden. Nimmt der Empfänger an, legt der Server die Freundschaft an und schickt beiden Seiten die aktualisierten Listen. Ist der Empfänger offline, liegt die Anfrage in der Datenbank und wird bei der nächsten Anmeldung mit der \texttt{welcome}-Nachricht übertragen.
+\paragraph{Freundschaftsanfragen.} Abbildung~\ref{fig:seq-freund} zeigt den Ablauf. Der Server speichert die Anfrage in der Datenbank und bestätigt sie dem Absender. Ist der Empfänger online, erhält er sofort \texttt{friend\_request\_received}. Der Client fügt die Anfrage dem Store hinzu und zeigt einen Toast mit den Schaltflächen \enquote{Accept} und \enquote{Decline}. Der Toast verschwindet nach vier Sekunden. Die Anfrage bleibt aber im Profilmenü erhalten und kann dort weiterhin angenommen oder abgelehnt werden. Nimmt der Empfänger an, legt der Server die Freundschaft an und schickt beiden Seiten die aktualisierten Listen. Auch der Absender erhält dabei seine Liste offener Anfragen neu. Haben sich beide Spieler gegenseitig eine Anfrage geschickt, löscht der Server mit der Annahme auch die Anfrage in der Gegenrichtung. Sie stünde sonst beim Absender weiter im Profilmenü, obwohl die Freundschaft schon besteht. Ist der Empfänger offline, liegt die Anfrage in der Datenbank und wird bei der nächsten Anmeldung mit der \texttt{welcome}-Nachricht übertragen.
 
 \begin{figure}[ht]
 \centering
@@ -39,7 +39,7 @@ Das System benachrichtigt einen Spieler in vier Fällen sofort: bei einer neuen 
   \def\ya{0}
   \foreach \x/\n/\t in {0/A/Client A, 4/S/Server, 8/D/SQLite, 12/B/Client B} {
     \node[head, inner sep=3pt] (\n) at (\x,0) {\t};
-    \draw[black!40] (\x,-0.35) -- (\x,-8.2);
+    \draw[black!40] (\x,-0.35) -- (\x,-8.9);
   }
   \draw[msg] (0,-1)   -- node[above] {\texttt{add\_friend}} (4,-1);
   \draw[msg] (4,-1.7) -- node[above] {Anfrage speichern} (8,-1.7);
@@ -49,8 +49,9 @@ Das System benachrichtigt einen Spieler in vier Fällen sofort: bei einer neuen 
   \draw[msg] (12,-4.9) -- node[above, pos=0.7] {\texttt{accept\_friend\_request}} (4,-4.9);
   \draw[msg] (4,-5.6) -- node[above] {Freundschaft anlegen} (8,-5.6);
   \draw[ret] (4,-6.3) -- node[above, pos=0.7] {\texttt{pending\_friend\_requests}, \texttt{friends\_list}} (12,-6.3);
-  \draw[ret] (4,-7.0) -- node[above] {\texttt{friend\_request\_accepted}} (0,-7.0);
-  \node[draw, fill=white, align=center] at (0,-7.7) {Freund erscheint\\in der Liste};
+  \draw[ret] (4,-7.0) -- node[above] {\texttt{pending\_friend\_requests}} (0,-7.0);
+  \draw[ret] (4,-7.7) -- node[above] {\texttt{friend\_request\_accepted}} (0,-7.7);
+  \node[draw, fill=white, align=center] at (0,-8.4) {Freund erscheint\\in der Liste};
 \end{tikzpicture}
 \caption{Ablauf einer Freundschaftsanfrage zwischen zwei Clients}
 \label{fig:seq-freund}
@@ -86,26 +87,41 @@ Gemeinsam bearbeitete Inhalte sind im System der Lobby-Chat, der private Chat un
 
 \paragraph{Lobby-Chat.} Eine Nachricht im Lobby-Chat wird mit \texttt{send\_lobby\_chat\_message} an den Server gesendet. Der Server prüft, ob der Absender Mitglied der Lobby ist, und hängt die Nachricht an den Chatverlauf der Lobby an. Danach sendet er sie mit \texttt{lobby\_chat\_message} an alle Mitglieder, einschließlich des Absenders. Der Absender zeigt seine Nachricht also erst an, wenn der Server sie bestätigt hat. Alle Clients zeigen die Nachrichten damit in der Reihenfolge an, in der der Server sie verarbeitet hat. Wer einer Lobby später beitritt, erhält den bisherigen Verlauf mit \texttt{join\_lobby\_successful}.
 
-\paragraph{Tipp-Anzeige.} Beim ersten Tastendruck sendet der Client \texttt{started\_typing} mit \texttt{isTyping: true} und startet einen Timer von drei Sekunden. Jeder weitere Tastendruck setzt den Timer zurück, ohne eine weitere Nachricht zu senden. Läuft der Timer ab oder wird die Nachricht abgeschickt, sendet der Client \texttt{isTyping: false}. Der Server leitet beide Zustände als \texttt{player\_typing} an alle anderen Mitglieder der Lobby weiter und startet zusätzlich einen eigenen Timer von fünf Sekunden (Listing~\ref{lst:typing}). Er beendet die Anzeige auch dann, wenn der Client sein Stopp-Signal nicht mehr sendet, etwa weil die Verbindung abbricht. \texttt{stopTyping()} sendet die Meldung nur, wenn tatsächlich ein Timer aktiv ist. Ohne diese Prüfung kam nach jeder Chatnachricht die Meldung \enquote{tippt nicht mehr} doppelt an, weil sowohl die Chatnachricht als auch das Stopp-Signal des Clients diese Funktion aufrufen. Im privaten Chat funktioniert die Anzeige ebenso, mit dem Unterschied, dass der Client das Tippen alle zwei Sekunden erneut meldet, solange weiter geschrieben wird.
+\paragraph{Tipp-Anzeige.} Beim ersten Tastendruck sendet der Client \texttt{started\_typing} mit \texttt{isTyping: true} und startet einen Timer von drei Sekunden. Jeder weitere Tastendruck setzt den Timer zurück, ohne eine weitere Nachricht zu senden. Läuft der Timer ab oder wird die Nachricht abgeschickt, sendet der Client \texttt{isTyping: false}. Der Server leitet beide Zustände als \texttt{player\_typing} an alle anderen Mitglieder der Lobby weiter und startet zusätzlich einen eigenen Timer von fünf Sekunden (Listing~\ref{lst:typing}). Er beendet die Anzeige damit auch dann, wenn der Client sein Stopp-Signal nicht mehr sendet. Verlässt der Spieler die Lobby oder trennt er die Verbindung, setzt der Server die Anzeige sofort zurück. All diese Fälle laufen über die Funktion \texttt{clearLobbyTyping()}. Sie sendet die Meldung nur, wenn tatsächlich ein Timer aktiv ist. Ohne diese Prüfung käme nach jeder Chatnachricht die Meldung \enquote{tippt nicht mehr} doppelt an, weil sowohl die Chatnachricht als auch das Stopp-Signal des Clients diese Funktion aufrufen. Im privaten Chat funktioniert die Anzeige ebenso, mit dem Unterschied, dass der Client das Tippen alle zwei Sekunden erneut meldet, solange weiter geschrieben wird.
 
-\begin{lstlisting}[language=JavaScript, caption={Tipp-Anzeige im Lobby-Chat (\texttt{handlers.js})}, label=lst:typing]
-export function typingHandler(player, msg) {
-  const lobby = lobbies.get(msg.lobbyID);
-  if (!lobby) return;
-  if (!msg.isTyping) { stopTyping(player.id, lobby); return; }
+\begin{lstlisting}[language=TypeScript, caption={Tipp-Anzeige im Lobby-Chat (\texttt{handlers.ts} und \texttt{util.ts})}, label=lst:typing]
+// handlers.ts
+export function typingHandler(player: Player, msg: IncomingMessagePayload): void {
+  const lobby = lobbies.get(asString(msg.lobbyID));
+  if (!lobby || !lobby.players.some((p) => p.id === player.id)) return;
+
+  if (!msg.isTyping) {
+    clearLobbyTyping(player.id, lobby);
+    return;
+  }
 
   broadcastTyping(lobby, player.id, player.name, true);
-  clearTimeout(typingTimers.get(player.id));
-  typingTimers.set(player.id, setTimeout(() => stopTyping(player.id, lobby), 5000));
+
+  clearTimeout(typingTimers.get(player.id)?.timer);
+  typingTimers.set(player.id, {
+    timer: setTimeout(() => clearLobbyTyping(player.id, lobby), 5000),
+    lobbyID: lobby.id,
+    playerName: player.name,
+  });
 }
 
-function stopTyping(playerID, lobby) {
-  if (!typingTimers.has(playerID)) return;
-  clearTimeout(typingTimers.get(playerID));
+// util.ts
+export function clearLobbyTyping(playerID: string, targetLobby?: Lobby): void {
+  const entry = typingTimers.get(playerID);
+  if (!entry) return;
+  if (targetLobby && entry.lobbyID !== targetLobby.id) return;
+
+  clearTimeout(entry.timer);
   typingTimers.delete(playerID);
-  const player = activePlayers.get(playerID);
-  if (!player) return;
-  broadcastTyping(lobby, playerID, player.name, false);
+
+  const lobby = targetLobby ?? lobbies.get(entry.lobbyID);
+  if (!lobby) return;
+  broadcastTyping(lobby, playerID, entry.playerName, false);
 }
 \end{lstlisting}
 
