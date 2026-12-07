@@ -192,20 +192,20 @@ Anwendungscode läuft in Node in einem einzelnen Haupt-Thread mit einer Event Lo
   box/.style={draw, rounded corners=2pt, fill=white, minimum width=3.3cm, minimum height=0.85cm, align=center},
   q/.style={draw, rounded corners=2pt, fill=black!5, minimum width=3.4cm, minimum height=0.85cm, align=center},
   grp/.style={draw, rounded corners=4pt, fill=black!3, inner sep=9pt}]
-  \node[box] (stack) at (0,0.2) {\textbf{Haupt-Thread}\\(Call Stack)};
-  \node[box] (workers) at (5.6,0.2) {\textbf{Worker Threads}\\(\texttt{worker\_threads})};
-  \node[q] (loop) at (2.8,-1.6) {\textbf{Event Loop}\\(Callback-Queue)};
-  \node[box] (io) at (9.8,-1.6) {\textbf{Asynchrone \ac{io}}\\(Netzwerk, Dateisystem)};
+  \node[box] (stack) at (0,0.3) {\textbf{Haupt-Thread}\\(Call Stack)};
+  \node[box] (workers) at (6.2,0.3) {\textbf{Worker Threads}\\(\texttt{worker\_threads})};
+  \node[q] (loop) at (3.1,-1.8) {\textbf{Event Loop}\\(Callback-Queue)};
+  \node[box] (io) at (11.6,-1.8) {\textbf{Asynchrone \ac{io}}\\(Netzwerk, Dateisystem)};
 
   \begin{scope}[on background layer]
     \node[grp, fit=(stack)(workers)(loop), label={[font=\sffamily\small\bfseries]above:Node-Prozess}] {};
   \end{scope}
 
-  \draw[->] (loop.north west) -- node[below, sloped, fill=white, inner sep=1.5pt] {nächster Callback} (stack.south);
-  \draw[->] (stack.east) -- node[above, fill=white, inner sep=1.5pt] {\texttt{postMessage()}} (workers.west);
-  \draw[->] (workers.south) -- node[below, sloped, fill=white, inner sep=1.5pt] {Ergebnis-Callback} (loop.north east);
-  \draw[->] (loop.east) -- node[above, fill=white, inner sep=1.5pt] {Async \ac{io}} (io.west);
-  \draw[->, dashed] (io.south) -- ++(0,-0.45) -| node[below, pos=0.25, fill=white, inner sep=1.5pt] {Callback nach Abschluss} (loop.south);
+  \draw[->] (loop.west) -| node[left=3pt, pos=0.75, align=right] {nächster\\Callback} (stack.south);
+  \draw[->] (stack.east) -- node[above=2pt] {\texttt{postMessage()}} (workers.west);
+  \draw[->] (workers.south) |- node[right=3pt, pos=0.25, align=left] {Ergebnis-\\Callback} ([yshift=0.22cm]loop.east);
+  \draw[->] ([yshift=-0.15cm]loop.east) -- node[above=2pt, pos=0.82] {Async \ac{io}} ([yshift=-0.15cm]io.west);
+  \draw[->, dashed] (io.south) -- ++(0,-0.45) -| node[below=2pt, pos=0.25] {Callback nach Abschluss} (loop.south);
 \end{tikzpicture}}
 \caption{Zusammenspiel von Haupt-Thread, Event Loop, asynchroner \ac{io} und Worker Threads in Node}
 \label{fig:eventloop}
@@ -494,7 +494,7 @@ Da Node.js alle Handler nacheinander im Haupt-Thread ausführt (Abschnitt~\ref{s
 \label{kap:backend}
 \verfasser{\autorSE}
 
-Das Backend liegt im Verzeichnis \texttt{server/} und ist vollständig in TypeScript (\textit{Node.ts}) geschrieben~\cite{SpechtNode,SpechtTS}; \texttt{tsc} übersetzt die Quelldateien aus \texttt{server/\allowbreak{}src/} in ausführbares JavaScript nach \texttt{server/\allowbreak{}dist/}. Der Einstiegspunkt \texttt{index.\allowbreak{}ts} startet Express~5 und den WebSocket-Server; die Module gliedern sich in Authentifizierung (\texttt{auth.\allowbreak{}ts}, \texttt{session.\allowbreak{}ts}), Echtzeit-Verarbeitung (\texttt{websocket.\allowbreak{}ts}, \texttt{handlers.\allowbreak{}ts}, \texttt{broadcasting.\allowbreak{}ts}) und die Auslagerung von SQLite sowie bcrypt in Worker Threads (\texttt{workers/}).
+Das Backend liegt im Verzeichnis \texttt{server/} und ist vollständig in TypeScript (\mbox{\textit{Node.ts}}) geschrieben~\cite{SpechtNode,SpechtTS}; \texttt{tsc} übersetzt die Quelldateien aus \texttt{server/\allowbreak{}src/} in ausführbares JavaScript nach \texttt{server/\allowbreak{}dist/}. Der Einstiegspunkt \texttt{index.\allowbreak{}ts} startet Express~5 und den WebSocket-Server; die Module gliedern sich in Authentifizierung (\texttt{auth.\allowbreak{}ts}, \texttt{session.\allowbreak{}ts}), Echtzeit-Verarbeitung (\texttt{websocket.\allowbreak{}ts}, \texttt{handlers.\allowbreak{}ts}, \texttt{broadcasting.\allowbreak{}ts}) und die Auslagerung von SQLite sowie bcrypt in Worker Threads (\texttt{workers/}).
 
 \subsection{Express-Server, Middleware und REST-Authentifizierung}
 
@@ -530,17 +530,20 @@ In \texttt{websocket.\allowbreak{}ts} erzeugt \texttt{attach\allowbreak{}Web\all
 
 \begin{lstlisting}[language=TypeScript, caption={Prüfung des Handshakes in \texttt{websocket.ts} (gekürzt)}, label=lst:upgrade, float=*tb]
 const wss = new WebSocketServer({ noServer: true });
-httpServer.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+httpServer.on('upgrade', (req, socket, head) => {
   handleUpgrade(wss, allowedOrigins, req, socket, head)
     .catch(() => rejectUpgrade(socket, 500, 'Internal Server Error'));
 });
 async function handleUpgrade(
-  wss: WebSocketServer, allowedOrigins: string[], req: IncomingMessage, socket: Duplex, head: Buffer
+  wss: WebSocketServer, allowedOrigins: string[],
+  req: IncomingMessage, socket: Duplex, head: Buffer
 ): Promise<void> {
   const { pathname } = new URL(req.url ?? '/', 'http://localhost');
   if (pathname !== '/ws') { socket.destroy(); return; }
   const origin = req.headers.origin ?? '';
-  if (!allowedOrigins.includes(origin)) { rejectUpgrade(socket, 403, 'Forbidden'); return; }
+  if (!allowedOrigins.includes(origin)) {
+    rejectUpgrade(socket, 403, 'Forbidden'); return;
+  }
   const session = await authenticateRequest(req);
   if (socket.destroyed) return;
   if (!session) { rejectUpgrade(socket, 401, 'Unauthorized'); return; }
@@ -557,11 +560,13 @@ const routes: Record<string, MessageHandler> = {
   [MessageType.RequestJoinLobby]: handlers.joinLobbyHandler,
   [MessageType.RequestLeaveLobby]: handlers.leaveLobbyHandler,
   [MessageType.RequestCreateLobby]: handlers.createLobbyHandler,
-  [MessageType.RequestSendLobbyChatMessage]: handlers.sendLobbyChatMessageHandler,
+  [MessageType.RequestSendLobbyChatMessage]:
+    handlers.sendLobbyChatMessageHandler,
   [MessageType.RequestStartedTyping]: handlers.typingHandler,
   // ... 10 weitere Eintraege
 };
-async function handleMessage(player: Player | null, data: RawData): Promise<void> {
+async function handleMessage(player: Player | null,
+  data: RawData): Promise<void> {
   if (!player) return;
   let parsed: unknown;
   try { parsed = JSON.parse(data.toString()); }
@@ -570,8 +575,11 @@ async function handleMessage(player: Player | null, data: RawData): Promise<void
     sendErrorToPlayer(player, 'Invalid message format'); return;
   }
   const msg = parsed as IncomingMessagePayload;
-  const handler = typeof msg.type === 'string' ? routes[msg.type] : undefined;
-  if (!handler) { sendErrorToPlayer(player, 'Unknown message type'); return; }
+  const handler = typeof msg.type === 'string'
+    ? routes[msg.type] : undefined;
+  if (!handler) {
+    sendErrorToPlayer(player, 'Unknown message type'); return;
+  }
   try { await handler(player, msg); }
   catch { sendErrorToPlayer(player, `Invalid ${msg.type} message`); }
 }
@@ -579,7 +587,9 @@ async function handleMessage(player: Player | null, data: RawData): Promise<void
 
 \subsection{Handler und Broadcasting}
 
-Die Handler in \texttt{handlers.\allowbreak{}ts} prüfen zuerst Berechtigungen und Eingabegrenzen (nicht-leerer Lobbyname bis 64 Zeichen, 2 bis 4 Spieler, Passwort bei privaten Lobbys, Chatnachrichten bis 2000 Zeichen, Einladungen nur an Freunde, Aktionen nur durch Lobby-Mitglieder), ändern dann den Zustand und verteilen das Ergebnis. Lobby-Operationen laufen direkt im Speicher, Konto-, Freundes- und Chatdaten über \texttt{async}/\texttt{await} im Datenbank-Worker. Vor dem Verlassen einer alten Lobby prüft \texttt{join\allowbreak{}Lobby\allowbreak{}Handler()} Existenz, Passwort und freie Plätze der Ziel-Lobby; beim Verlassen oder Trennen setzt \texttt{clear\allowbreak{}Lobby\allowbreak{}Typing()} Tipp-Anzeigen sofort zurück und löscht leere Lobbys samt Einladungen. \texttt{broadcasting.\allowbreak{}ts} kapselt das Senden an Lobbys (\texttt{broadcast\allowbreak{}Lobby\allowbreak{}Update}, \texttt{broadcast\allowbreak{}Lobby\allowbreak{}Chat\allowbreak{}Message}, \texttt{broadcast\allowbreak{}Typing}) und alle Clients (\texttt{broadcast\allowbreak{}Lobbies}) und entfernt vor dem Versand interne Felder wie Lobby-Passwörter.
+Die Handler in \texttt{handlers.\allowbreak{}ts} prüfen zuerst Berechtigungen und Eingabegrenzen (nicht-leerer Lobbyname bis 64 Zeichen, 2 bis 4 Spieler, Passwort bei privaten Lobbys, Chatnachrichten bis 2000 Zeichen, Einladungen nur an Freunde, Aktionen nur durch Lobby-Mitglieder), ändern dann den Zustand und verteilen das Ergebnis. Lobby-Operationen laufen direkt im Speicher, Konto-, Freundes- und Chatdaten über \texttt{async}/\texttt{await} im Datenbank-Worker. Vor dem Verlassen einer alten Lobby prüft \texttt{join\allowbreak{}Lobby\allowbreak{}Handler()} Existenz, Passwort und freie Plätze der Ziel-Lobby; beim Verlassen oder Trennen setzt \texttt{clear\allowbreak{}Lobby\allowbreak{}Typing()} Tipp-Anzeigen sofort zurück und löscht leere Lobbys samt Einladungen.
+
+\texttt{broadcasting.\allowbreak{}ts} kapselt das Senden an Lobbys (\texttt{broadcast\allowbreak{}Lobby\allowbreak{}Update}, \texttt{broadcast\allowbreak{}Lobby\allowbreak{}Chat\allowbreak{}Message}, \texttt{broadcast\allowbreak{}Typing}) und alle Clients (\texttt{broadcast\allowbreak{}Lobbies}) und entfernt vor dem Versand interne Felder wie Lobby-Passwörter.
 
 \subsection{Datenbankzugriff mit SQLite}
 \label{sec:sqlite}
@@ -588,14 +598,14 @@ Während in den Lehrveranstaltungen neben relationalen Systemen häufig MongoDB 
 
 \begin{figure*}[t]
 \centering
-\resizebox{0.78\linewidth}{!}{%
+\resizebox{0.74\linewidth}{!}{%
 \begin{tikzpicture}[font=\sffamily\scriptsize, >=Stealth,
   tbl/.style={draw, rectangle split, rectangle split parts=2, rectangle split part fill={black!10,white}, align=left, inner sep=3pt, text width=4.2cm}]
   \node[tbl] (players) at (0,0) {\textbf{players}\nodepart{two}\underline{id} TEXT\\username TEXT UNIQUE\\password\_hash TEXT\\created\_at, last\_login};
   \node[tbl] (fr) at (7,0.7) {\textbf{friend\_requests}\nodepart{two}\underline{sender\_id} $\rightarrow$ players\\\underline{receiver\_id} $\rightarrow$ players\\status, created\_at\\CHECK sender $\neq$ receiver};
   \node[tbl] (fl) at (7,-1.45) {\textbf{friend\_lists}\nodepart{two}\underline{first\_player\_id} $\rightarrow$ players\\\underline{second\_player\_id} $\rightarrow$ players\\CHECK first $<$ second};
   \node[tbl] (msg) at (0,-2.65) {\textbf{messages}\nodepart{two}\underline{id} INTEGER (autoincr.)\\(first\_player\_id, second\_player\_id) $\rightarrow$ friend\_lists\\sender\_id $\rightarrow$ players\\content, created\_at};
-  \node[tbl] (rt) at (-6.0,-0.9) {\textbf{refresh\_tokens}\nodepart{two}\underline{id} INTEGER (autoincr.)\\player\_id $\rightarrow$ players\\family\_id (Sitzung)\\token\_hash UNIQUE\\expires\_at, revoked\_at, revoke\_reason};
+  \node[tbl] (rt) at (-6.0,-0.9) {\textbf{refresh\_tokens}\nodepart{two}\underline{id} INTEGER (autoincr.)\\player\_id $\rightarrow$ players\\family\_id (Sitzung)\\token\_hash UNIQUE\\expires\_at, revoked\_at,\\revoke\_reason};
   \draw[->] (rt.east) to[out=0,in=180] (players.west);
   \draw[->] (fr.west) to[out=180,in=20] (players.north east);
   \draw[->] (fl.west) to[out=180,in=-20] (players.south east);
@@ -613,25 +623,25 @@ Synchrone SQLite-Aufrufe und das Passwort-Hashing mit bcrypt würden im Haupt-Th
 
 \begin{figure*}[t]
 \centering
-\resizebox{0.78\linewidth}{!}{%
+\resizebox{0.74\linewidth}{!}{%
 \begin{tikzpicture}[font=\sffamily\scriptsize, >=Stealth,
   box/.style={draw, rounded corners=2pt, fill=white, minimum width=3.1cm, minimum height=0.8cm, align=center},
   grp/.style={draw, dashed, rounded corners=4pt, fill=black!3, inner sep=7pt}]
   \node[box] (facade) at (0,0) {\texttt{database.ts} /\\ \texttt{passwords.ts}\\(liefern Promises)};
   \node[box] (pool) at (4.7,0) {\texttt{WorkerPool}\\Warteschlange +\\Antwort-Zuordnung};
-  \node[box] (dbw) at (12.0,1.1) {\texttt{dbWorker.ts}\\(1 Thread, SQLite)};
-  \node[box] (pww) at (12.0,-1.1) {\texttt{passwordWorker.ts}\\(1--4 Threads, bcrypt)};
+  \node[box] (dbw) at (12.2,1.3) {\texttt{dbWorker.ts}\\(1 Thread, SQLite)};
+  \node[box] (pww) at (12.2,-1.3) {\texttt{passwordWorker.ts}\\(1--4 Threads, bcrypt)};
 
   \begin{scope}[on background layer]
     \node[grp, fit=(facade)(pool), label={[font=\sffamily\small\bfseries]above:Haupt-Thread (Event Loop)}] {};
     \node[grp, fit=(dbw)(pww), label={[font=\sffamily\small\bfseries]above:Worker Threads}] {};
   \end{scope}
 
-  \draw[->] (facade) -- node[above, inner sep=2pt] {\texttt{call()}} (pool);
-  \draw[->] (pool.north east) -- node[above, sloped, inner sep=2pt] {\texttt{postMessage()}} ([yshift=0.12cm]dbw.west);
-  \draw[->, dashed] ([yshift=-0.12cm]dbw.west) -- node[below, sloped, inner sep=2pt] {Ergebnis} ([yshift=0.1cm]pool.east);
-  \draw[->] (pool.south east) -- node[below, sloped, inner sep=2pt] {\texttt{postMessage()}} ([yshift=-0.12cm]pww.west);
-  \draw[->, dashed] ([yshift=0.12cm]pww.west) -- node[above, sloped, inner sep=2pt] {Ergebnis} ([yshift=-0.1cm]pool.east);
+  \draw[->] (facade) -- node[above=2pt] {\texttt{call()}} (pool);
+  \draw[->] ([yshift=0.22cm]pool.east) -- (7.05,0.22) -- (7.05,1.48) -- node[above=2pt, pos=0.47] {\texttt{postMessage()}} ([yshift=0.18cm]dbw.west);
+  \draw[->, dashed] ([yshift=-0.18cm]dbw.west) -- node[below=2pt, pos=0.55] {Ergebnis} (7.55,1.12) -- (7.55,0.08) -- ([yshift=0.08cm]pool.east);
+  \draw[->] ([yshift=-0.22cm]pool.east) -- (7.05,-0.22) -- (7.05,-1.48) -- node[below=2pt, pos=0.47] {\texttt{postMessage()}} ([yshift=-0.18cm]pww.west);
+  \draw[->, dashed] ([yshift=0.18cm]pww.west) -- node[above=2pt, pos=0.55] {Ergebnis} (7.55,-1.12) -- (7.55,-0.08) -- ([yshift=-0.08cm]pool.east);
 \end{tikzpicture}}
 \caption{Auftragsverteilung über den \texttt{Worker\allowbreak{}Pool} an Datenbank- und Passwort-Worker}
 \label{fig:workerpool}
@@ -640,7 +650,7 @@ Synchrone SQLite-Aufrufe und das Passwort-Hashing mit bcrypt würden im Haupt-Th
 \subsection{Verifikation durch automatisierte Tests}
 \label{sec:backend-tests}
 
-Die Testsuite in \texttt{server/\allowbreak{}tests/\allowbreak{}server.\allowbreak{}test.\allowbreak{}ts} (\texttt{node:\allowbreak{}test}) prüft mit 14 Tests gegen temporäre SQLite-Datenbanken \ac{rest}-Auth, WebSocket-Prüfungen (Origin, Cookies, Mehrfach-Login), alle Echtzeit-Abläufe (Lobbys, Chat, Tipp-Anzeige, Freunde, Einladungen), Berechtigungsregeln sowie parallele Registrierungen ohne Blockade der Event Loop. Alle 14 Tests laufen fehlerfrei durch.
+Die Testsuite in \texttt{server/\allowbreak{}tests/\allowbreak{}server.\allowbreak{}test.\allowbreak{}ts} (\texttt{node:\allowbreak{}test}) prüft mit 14 Tests gegen temporäre SQLite-Datenbanken \ac{rest}-Authentifizierung, WebSocket-Prüfungen (Origin, Cookies, Mehrfach-Login), alle Echtzeit-Abläufe (Lobbys, Chat, Tipp-Anzeige, Freunde, Einladungen), Berechtigungsregeln sowie parallele Registrierungen ohne Blockade der Event Loop. Alle 14 Tests laufen fehlerfrei durch.
 
 
 % ===== 06-frontend =====
@@ -954,11 +964,11 @@ Nach der Anmeldung lädt der Client keine weiteren Seiten oder Daten über \ac{h
 \subsection{Interpretation und Einordnung}
 \label{sec:einordnung}
 
-Die vier Anforderungen ließen sich mit einer einzigen WebSocket-Verbindung je Client und einem kompakten \ac{json}-Protokoll auf Basis eines \texttt{type}-Feldes umsetzen. Nach dem initialen Laden über \ac{http} und der Anmeldung per \ac{rest} benötigt der Client keine weiteren Abfragen mehr (Abbildung~\ref{fig:devtools-messages}). Im lokalen Ablauf lagen die Antwortzeiten bei Beitritt, Einladung und Chat im ein- bis niedrigen zweistelligen Millisekundenbereich (Listings~\ref{lst:mitschnitt-join} bis~\ref{lst:mitschnitt-chat}); im realen Netz käme zusätzlich die Netzlatenz hinzu.
+Die vier Anforderungen ließen sich mit einer einzigen WebSocket-Verbindung je Client und einem kompakten \ac{json}-Protokoll auf Basis eines \texttt{type}-Feldes umsetzen. Nach dem initialen Laden über \ac{http} und der Anmeldung per \ac{rest} benötigt der Client keine weiteren Abfragen mehr (Abbildung~\ref{fig:devtools-messages}). Im lokalen Ablauf lagen die Antwortzeiten bei Beitritt, Einladung und Chat im ein- bis niedrigen zweistelligen Millisekundenbereich (Listings~\ref{lst:mitschnitt-join}, \ref{lst:mitschnitt-einladung} und~\ref{lst:mitschnitt-chat}); im realen Netz käme zusätzlich die Netzlatenz hinzu.
 
 Im Frontend hat sich die Trennung zwischen dem Hook \texttt{use\allowbreak{}Web\allowbreak{}Socket} und dem externen Zustand-Store bewährt. Da die Socket-Callbacks über \texttt{use\allowbreak{}Store.\allowbreak{}get\allowbreak{}State()} zugreifen, lesen einmalig registrierte Handler stets den aktuellen Stand statt veralteter Closures.
 
-Auf Serverseite hält das Single-Thread-Modell von Node den In-Memory-Zustand (Lobbys, aktive Spieler, Einladungen) frei von Sperren~\cite{SpechtNode}, während bcrypt und SQLite in \texttt{worker\_\allowbreak{}threads} ausgelagert sind~\cite{NodeDontBlock}. TypeScript (\textit{Node.ts}) fängt zudem Tippfehler zwischen Handlern und Worker-Fassaden schon beim Kompilieren ab~\cite{Bierman2014,SpechtNode}. Im Vergleich zu NestJS~\cite{SpechtExpress} genügt für diesen Prototyp ein schlanker Express-5-Aufbau auf \texttt{http.\allowbreak{}Server}; erst bei größeren Projekten mit mehreren Teams wären die feste Modulstruktur von NestJS hilfreich.
+Auf Serverseite hält das Single-Thread-Modell von Node den In-Memory-Zustand (Lobbys, aktive Spieler, Einladungen, Tipp-Timer) frei von Sperren~\cite{SpechtNode}, während bcrypt und SQLite in \texttt{worker\_\allowbreak{}threads} ausgelagert sind~\cite{NodeDontBlock}. TypeScript (\textit{Node.ts}) fängt zudem Tippfehler zwischen Handlern und Worker-Fassaden schon beim Kompilieren ab~\cite{Bierman2014,SpechtNode}. Im Vergleich zu NestJS~\cite{SpechtExpress} genügt für diesen Prototyp ein schlanker Express-5-Aufbau auf \texttt{http.\allowbreak{}Server}; erst bei größeren Projekten mit mehreren Teams wären die feste Modulstruktur von NestJS hilfreich.
 
 Auch SQLite passt anstelle von MongoDB~\cite{SpechtMongoDB} besser zum relationalen Datenmodell aus Konten, Freundschaften, Nachrichten und Token-Familien und erzwingt Beziehungen per Fremdschlüssel ohne eigenen Datenbank-Container~\cite{Gaffney2022}. Erst bei mehreren Backend-Instanzen stößt eine lokale Datei an Grenzen.
 
@@ -1087,7 +1097,7 @@ Tabelle~\ref{tab:protokoll-req} listet die Nachrichten vom Client an den Server,
 \section{Installation und Start des Systems}
 \label{anh:setup}
 
-Voraussetzung ist Node.js in Version~22 oder neuer (getestet unter Node.js~22 und~24). Nach dem Klonen des Repositorys werden die Abhängigkeiten im Wurzelverzeichnis sowie in \texttt{server/} und \texttt{client/} installiert, und die Konfigurationsdatei des Servers wird angelegt. In \texttt{server/.env} muss \texttt{JWT\_\allowbreak{}SECRET} auf eine zufällige Zeichenkette gesetzt sein; fehlt diese Variable, bricht der Server beim Start sofort ab. \texttt{ALLOWED\_\allowbreak{}ORIGINS} legt fest, welche Ursprünge WebSocket-Verbindungen öffnen dürfen. Im Produktionsbetrieb muss \texttt{NODE\_\allowbreak{}ENV=production} gesetzt und die Anwendung über \ac{tls} erreichbar sein, damit die Cookies das Flag \texttt{Secure} erhalten.
+Voraussetzung ist Node.js~22 oder neuer (getestet unter Version~22 und~24). Nach dem Klonen werden die Abhängigkeiten im Wurzelverzeichnis sowie in \texttt{server/} und \texttt{client/} installiert und \texttt{server/.env} angelegt. Darin muss \texttt{JWT\_\allowbreak{}SECRET} auf eine zufällige Zeichenkette gesetzt sein (sonst bricht der Server beim Start ab), und \texttt{ALLOWED\_\allowbreak{}ORIGINS} legt die zulässigen Ursprünge für WebSockets fest. Im Produktionsbetrieb sind \texttt{NODE\_\allowbreak{}ENV=production} und \ac{tls} nötig, damit Cookies das Flag \texttt{Secure} erhalten.
 
 \begin{lstlisting}[numbers=none, caption={Installation}]
 git clone https://github.com/Daweenci/Ang-NEN
@@ -1097,13 +1107,13 @@ npm run install:all
 cp server/.env.example server/.env
 \end{lstlisting}
 
-Im Entwicklungsbetrieb startet \texttt{npm run dev} den TypeScript-Server über \texttt{tsx watch} auf Port~4000 und den Vite-Server auf Port~5173 gemeinsam. Die Anwendung wird über Port~5173 aufgerufen; Vite leitet \texttt{/login}, \texttt{/register}, \texttt{/auth} und \texttt{/ws} per Proxy an das Backend weiter:
+Im Entwicklungsbetrieb startet \texttt{npm run dev} Server (\texttt{tsx watch}, Port~4000) und Vite-Dev-Server (Port~5173) gemeinsam; Vite leitet \texttt{/login}, \texttt{/register}, \texttt{/auth} und \texttt{/ws} per Proxy ans Backend weiter:
 
 \begin{lstlisting}[numbers=none, caption={Start im Entwicklungsbetrieb}]
 npm run dev
 \end{lstlisting}
 
-Für den Produktionsbetrieb kompiliert \texttt{npm run build} den Server-Code mit \texttt{tsc} nach \texttt{server/\allowbreak{}dist/} und baut das React-Frontend mit Vite. Danach liefert der Express-5-Server die statischen Dateien selbst auf Port~4000 aus:
+Für den Produktionsbetrieb baut \texttt{npm run build} Server (\texttt{tsc} nach \texttt{server/\allowbreak{}dist/}) und Frontend (Vite), sodass Express~5 danach alles auf Port~4000 ausliefert:
 
 \begin{lstlisting}[numbers=none, caption={Build und Start im Produktionsbetrieb}]
 npm run build
